@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
-import type BibleNotesScriptureInsertPlugin from "../main";
+import type ObsidianVersesPlugin from "../main";
 import { ApiKeyModal } from "./api-key-modal";
 import { deleteEsvApiKey, hasEsvApiKey, setEsvApiKey } from "../secrets";
 
@@ -8,7 +8,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
   constructor(
     app: App,
-    private readonly plugin: BibleNotesScriptureInsertPlugin,
+    private readonly plugin: ObsidianVersesPlugin,
   ) {
     super(app, plugin);
   }
@@ -17,7 +17,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     this.keyStatusEl = null;
-    containerEl.createEl("h2", { text: "Bible Notes Scripture Insert" });
+    containerEl.createEl("h2", { text: "Obsidian Verses" });
 
     new Setting(containerEl)
       .setName("Secret name")
@@ -65,7 +65,9 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("PDF folder")
-      .setDesc("Vault path for one-page verse PDFs (FineNotes Insert PDF / drop).")
+      .setDesc(
+        "Vault path for one-page citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf.",
+      )
       .addText((text) =>
         text
           .setPlaceholder("Attachments/VerseSlides")
@@ -77,9 +79,9 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Write Markdown verse notes")
+      .setName("Write chapter Markdown")
       .setDesc(
-        "Optional capped Verses/ESV notes for personal cross-refs (≤500 verses / half a book).",
+        "Cache full chapters as ESV/{Book}/{Book} {n}.md (Disciple’s Journal style). Capped ≤500 verses / half a book.",
       )
       .addToggle((t) =>
         t.setValue(this.plugin.settings.writeVerseNotes).onChange(async (v) => {
@@ -89,16 +91,28 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Verse notes folder")
-      .setDesc("Root folder for incremental ESV Markdown cache.")
+      .setName("Chapter notes root")
+      .setDesc("Root folder for chapter files (default ESV → ESV/Genesis/Genesis 1.md).")
       .addText((text) =>
         text
-          .setPlaceholder("Verses/ESV")
+          .setPlaceholder("ESV")
           .setValue(this.plugin.settings.verseNotesFolder)
           .onChange(async (v) => {
             this.plugin.settings.verseNotesFolder = v.replace(/^\/+|\/+$/g, "");
             await this.plugin.saveSettings();
           }),
+      );
+
+    new Setting(containerEl)
+      .setName("Fetch full chapter")
+      .setDesc(
+        "On by default: each request downloads the whole chapter into the Markdown cache. PDF slides still show only the verses you typed.",
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.fetchFullChapter !== false).onChange(async (v) => {
+          this.plugin.settings.fetchFullChapter = v;
+          await this.plugin.saveSettings();
+        }),
       );
 
     new Setting(containerEl)
@@ -113,7 +127,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Memory cache size")
-      .setDesc("Recent passages kept in RAM for rapid re-insert during a sermon.")
+      .setDesc("Recent chapters kept in RAM for rapid re-insert during a sermon.")
       .addText((text) =>
         text
           .setPlaceholder("24")
@@ -130,7 +144,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Clear memory cache")
-      .setDesc("Does not delete vault PDFs or Markdown notes.")
+      .setDesc("Does not delete vault PDFs or chapter Markdown.")
       .addButton((btn) =>
         btn.setButtonText("Clear").onClick(() => {
           this.plugin.memoryCache.clear();
@@ -140,7 +154,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Attribution appears on every PDF and verse note. Free ESV API: personal/non-commercial; local store ≤500 verses or ½ of any book.",
+      text: "Attribution on every PDF and chapter note. Free ESV API: personal/non-commercial; local store ≤500 verses or ½ of any book — LRU eviction of chapter files.",
     });
   }
 

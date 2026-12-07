@@ -1,14 +1,15 @@
-import type { App, TFile } from "obsidian";
-import { normalizePath } from "obsidian";
+import { normalizePath, type App, TFile } from "obsidian";
 import type { CachedVerseNote } from "./governor";
 import { planCacheInsert } from "./governor";
 import { ESV_ATTRIBUTION } from "../util/attribution";
-import { bookFromCanonical, slugifyReference } from "../util/slug";
+import {
+  chapterFilePath,
+  type ParsedReference,
+} from "../util/reference";
 import { estimateVerseCount } from "../util/verse-count";
 import type { EsvPassage } from "../esv/client";
 
-const FRONTMATTER_RE =
-  /^---\n([\s\S]*?)\n---\n?/;
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 
 export async function listCachedVerseNotes(
   app: App,
@@ -31,7 +32,10 @@ async function readVerseMeta(app: App, file: TFile): Promise<CachedVerseNote | n
   if (!m) return null;
   const fm = m[1] ?? "";
   if (!/translation:\s*ESV/i.test(fm)) return null;
-  const book = pick(fm, "book") ?? bookFromCanonical(pick(fm, "canonical") ?? file.basename);
+  const book =
+    pick(fm, "book") ??
+    file.path.split("/").at(-2) ??
+    file.basename.replace(/\s+\d+$/, "");
   const verseCount = Number(pick(fm, "verse_count") ?? "1") || 1;
   const fetched = Date.parse(pick(fm, "fetched") ?? "") || file.stat.mtime;
   return {
@@ -48,25 +52,60 @@ function pick(fm: string, key: string): string | undefined {
   return m?.[1]?.trim().replace(/^["']|["']$/g, "");
 }
 
-export interface WriteVerseNoteResult {
+export interface WriteChapterNoteResult {
   path: string;
   evicted: string[];
   skipped?: string;
+  reused?: boolean;
 }
 
-export async function writeCappedVerseNote(
+/** Read an existing chapter note body (passage only), if present. */
+export async function readChapterPassage(
   app: App,
   folder: string,
-  passage: EsvPassage,
-): Promise<WriteVerseNoteResult> {
-  const book = bookFromCanonical(passage.canonical);
-  const slug = slugifyReference(passage.canonical);
-  const dir = normalizePath(`${folder}/${book}`);
-  const path = normalizePath(`${dir}/${slug}.md`);
-  const verseCount = estimateVerseCount(passage.canonical, passage.passage);
+  parsed: ParsedReference,
+): Promise<{ path: string; passage: string; canonical: string } | null> {
+  const path = normalizePath(chapterFilePath(folder, parsed.book, parsed.chapter));
+  const file = app.vault.getAbstractFileByPath(path);
+  if (!(file instanceof TFile)) return null;
+  const text = await app.vault.read(file);
+  const m = text.match(FRONTMATTER_RE);
+  const body = m ? text.slice(m[0].length) : text;
+  const withoutFooter = body
+    .replace(/\n---\n[\s\S]*$/u, "")
+    .replace(/^#\s+.+\n+/u, "")
+    .trim();
+  if (!withoutFooter) return null;
+  const canonical =
+    (m ? pick(m[1] ?? "", "canonical") : undefined) ?? parsed.chapterTitle;
+  return { path, passage: withoutFooter, canonical };
+}
+
+/**
+ * Write Disciple’s Journal–style chapter file:
+ * `{folder}/{Book}/{Book} {chapter}.md` e.g. `ESV/Genesis/Genesis 1.md`.
+ * Stores the **full chapter** passage under Crossway cache caps.
+ */
+export async function writeCappedChapterNote(
+  app: App,
+  folder: string,
+  parsed: ParsedReference,
+  chapter: EsvPassage,
+): Promise<WriteChapterNoteResult> {
+  const path = normalizePath(chapterFilePath(folder, parsed.book, parsed.chapter));
+  const verseCount = estimateVerseCount(chapter.canonical, chapter.passage);
+
+  const existingFile = app.vault.getAbstractFileByPath(path);
+  if (existingFile instanceof TFile) {
+    return { path, evicted: [], reused: true };
+  }
 
   const existing = await listCachedVerseNotes(app, folder);
-  const plan = planCacheInsert(existing, { book, verseCount, path });
+  const plan = planCacheInsert(existing, {
+    book: parsed.book,
+    verseCount,
+    path,
+  });
   if (!plan.ok) {
     return { path, evicted: [], skipped: plan.reason };
   }
@@ -76,34 +115,31 @@ export async function writeCappedVerseNote(
     if (f) await app.vault.delete(f);
   }
 
+  const dir = normalizePath(`${folder}/${parsed.book}`);
   await ensureFolder(app, dir);
 
   const body = `---
-reference: "${escapeYaml(passage.query)}"
-canonical: "${escapeYaml(passage.canonical)}"
-book: "${escapeYaml(book)}"
+reference: "${escapeYaml(parsed.raw)}"
+canonical: "${escapeYaml(chapter.canonical)}"
+book: "${escapeYaml(parsed.book)}"
+chapter: ${parsed.chapter}
 translation: ESV
 source: api.esv.org
-fetched: ${new Date(passage.fetchedAt).toISOString()}
+unit: chapter
+fetched: ${new Date(chapter.fetchedAt).toISOString()}
 verse_count: ${verseCount}
 ---
 
-# ${passage.canonical}
+# ${parsed.chapterTitle}
 
-${passage.passage.trim()}
+${chapter.passage.trim()}
 
 ---
 
 ${ESV_ATTRIBUTION}
 `;
 
-  const existingFile = app.vault.getAbstractFileByPath(path);
-  if (existingFile && "extension" in existingFile) {
-    await app.vault.modify(existingFile as TFile, body);
-  } else {
-    await app.vault.create(path, body);
-  }
-
+  await app.vault.create(path, body);
   return { path, evicted: plan.evict };
 }
 

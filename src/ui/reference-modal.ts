@@ -42,7 +42,7 @@ export class ReferenceModal extends Modal {
 
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Writes a one-page ESV PDF into your vault for FineNotes Insert PDF / drop. Repeat refs use cache.",
+      text: "Fetches the full chapter into ESV/{Book}/… (capped), and writes a one-page PDF of the verses you typed for FineNotes Insert PDF / drop.",
     });
 
     new Setting(contentEl)

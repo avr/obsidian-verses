@@ -3,10 +3,18 @@ export interface ScriptureInsertSettings {
   esvSecretName: string;
   /** Vault folder for one-page PDFs (no leading/trailing slash). */
   pdfFolder: string;
-  /** Vault folder for optional Markdown verse notes. */
+  /**
+   * Root for Disciple’s Journal–style chapter Markdown:
+   * `{folder}/{Book}/{Book} {chapter}.md` (default `ESV`).
+   */
   verseNotesFolder: string;
-  /** Write capped Markdown verse notes alongside PDFs. */
+  /** Write capped Markdown chapter notes alongside PDFs. */
   writeVerseNotes: boolean;
+  /**
+   * Fetch and cache the whole chapter for each request (default).
+   * PDF slides still use the cited verse range when present.
+   */
+  fetchFullChapter: boolean;
   /** Also open the PDF in Obsidian after write (helps FineNotes handoff). */
   openPdfAfterWrite: boolean;
   /** Keep last N successful fetches in memory (repeat refs skip network). */
@@ -16,8 +24,9 @@ export interface ScriptureInsertSettings {
 export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   esvSecretName: "ESV API Key",
   pdfFolder: "Attachments/VerseSlides",
-  verseNotesFolder: "Verses/ESV",
+  verseNotesFolder: "ESV",
   writeVerseNotes: true,
+  fetchFullChapter: true,
   openPdfAfterWrite: true,
   memoryCacheSize: 24,
 };

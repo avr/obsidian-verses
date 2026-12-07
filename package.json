@@ -1,7 +1,7 @@
 {
-  "name": "bible-notes-scripture-insert",
-  "version": "0.1.0",
-  "description": "Insert ESV scripture as a one-page LATB-style PDF for FineNotes (Obsidian companion).",
+  "name": "obsidian-verses",
+  "version": "0.2.0",
+  "description": "Obsidian Verses: ESV chapter cache + LATB PDF slides for FineNotes.",
   "main": "main.js",
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "vitest run",
     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
-  "keywords": ["obsidian", "esv", "finenotes", "bible"],
+  "keywords": ["obsidian", "esv", "finenotes", "bible", "verses"],
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.15.17",

@@ -8,7 +8,7 @@ import {
 import { ReferenceModal } from "./ui/reference-modal";
 import { ScriptureInsertSettingTab } from "./ui/settings-tab";
 
-export default class BibleNotesScriptureInsertPlugin extends Plugin {
+export default class ObsidianVersesPlugin extends Plugin {
   settings!: ScriptureInsertSettings;
   memoryCache!: PassageMemoryCache;
 
@@ -59,7 +59,7 @@ export default class BibleNotesScriptureInsertPlugin extends Plugin {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       new Notice(msg);
-      console.error("[bible-notes-scripture-insert]", e);
+      console.error("[obsidian-verses]", e);
     }
   }
 
@@ -69,6 +69,13 @@ export default class BibleNotesScriptureInsertPlugin extends Plugin {
       DEFAULT_SETTINGS,
       (await this.loadData()) as Partial<ScriptureInsertSettings>,
     );
+    // Migrate older default folder if still on pre-chapter layout.
+    if (this.settings.verseNotesFolder === "Verses/ESV") {
+      this.settings.verseNotesFolder = "ESV";
+    }
+    if (this.settings.fetchFullChapter === undefined) {
+      this.settings.fetchFullChapter = true;
+    }
   }
 
   async saveSettings(): Promise<void> {

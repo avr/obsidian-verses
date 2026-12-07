@@ -1,10 +1,18 @@
 import { Notice, normalizePath, TFile, type App } from "obsidian";
 import type { PassageMemoryCache } from "./cache/memory";
-import { writeCappedVerseNote } from "./cache/verse-notes";
+import {
+  readChapterPassage,
+  writeCappedChapterNote,
+} from "./cache/verse-notes";
 import { EsvApiError, fetchEsvPassage, type EsvPassage } from "./esv/client";
 import { buildVerseSlidePdf } from "./pdf/slide";
 import { getEsvApiKey } from "./secrets";
 import type { ScriptureInsertSettings } from "./settings";
+import {
+  extractVerseRange,
+  parseReference,
+  slideTitle,
+} from "./util/reference";
 import { slugifyReference } from "./util/slug";
 
 export interface InsertResult {
@@ -12,6 +20,7 @@ export interface InsertResult {
   notePath?: string;
   fromMemory: boolean;
   fromVaultPdf: boolean;
+  fromChapterFile: boolean;
   ms: number;
   canonical: string;
 }
@@ -26,67 +35,113 @@ export async function insertScripturePassage(
   const query = reference.trim();
   if (!query) throw new Error("Reference is empty.");
 
+  const parsed = parseReference(query);
+  if (!parsed) {
+    throw new Error(
+      `Could not parse “${query}”. Try John 3:16, Romans 8:1-4, or Psalm 23.`,
+    );
+  }
+
   let fromMemory = false;
   let fromVaultPdf = false;
-  let passage: EsvPassage | undefined = memory.get(query);
+  let fromChapterFile = false;
 
-  if (passage) {
+  // Fast path: PDF for this exact citation already exists.
+  const existingPdf = await findPdf(app, settings.pdfFolder, slideTitle(parsed, query));
+  if (existingPdf) {
+    fromVaultPdf = true;
+    if (settings.openPdfAfterWrite) await openPdf(app, existingPdf);
+    new Notice(
+      `PDF ready (cached): ${existingPdf} — FineNotes: Insert PDF / drop.`,
+    );
+    return {
+      pdfPath: existingPdf,
+      fromMemory: false,
+      fromVaultPdf: true,
+      fromChapterFile: false,
+      ms: Math.round(performance.now() - started),
+      canonical: slideTitle(parsed, query),
+    };
+  }
+
+  // Resolve chapter text: memory → chapter MD → ESV API.
+  let chapter: EsvPassage | undefined =
+    memory.get(parsed.chapterQuery) ?? memory.get(query);
+
+  if (chapter) {
     fromMemory = true;
   }
 
-  // Fast path: identical PDF already in vault (repeat refs during a sermon).
-  if (!passage) {
-    const existingByQuery = await findPdf(app, settings.pdfFolder, query);
-    if (existingByQuery) {
-      fromVaultPdf = true;
-      if (settings.openPdfAfterWrite) {
-        await openPdf(app, existingByQuery);
-      }
-      new Notice(
-        `PDF ready (cached): ${existingByQuery} — FineNotes: Insert PDF / drop.`,
-      );
-      return {
-        pdfPath: existingByQuery,
-        fromMemory: false,
-        fromVaultPdf: true,
-        ms: Math.round(performance.now() - started),
-        canonical: query,
+  if (!chapter && settings.writeVerseNotes) {
+    const cached = await readChapterPassage(app, settings.verseNotesFolder, parsed);
+    if (cached) {
+      fromChapterFile = true;
+      chapter = {
+        query: parsed.chapterQuery,
+        canonical: cached.canonical,
+        passage: cached.passage,
+        fetchedAt: Date.now(),
       };
+      memory.put(chapter);
     }
   }
 
-  if (!passage) {
+  if (!chapter) {
     const apiKey = await getEsvApiKey(app, settings.esvSecretName);
     if (!apiKey) {
       throw new Error(
-        "ESV API key not set. Open Settings → Bible Notes Scripture Insert → Set / replace.",
+        "ESV API key not set. Open Settings → Obsidian Verses → Set / replace.",
       );
     }
+    const fetchQuery =
+      settings.fetchFullChapter !== false ? parsed.chapterQuery : query;
     try {
-      passage = await fetchEsvPassage({ apiKey, query });
+      chapter = await fetchEsvPassage({ apiKey, query: fetchQuery });
     } catch (e) {
       if (e instanceof EsvApiError) throw e;
       throw new Error(e instanceof Error ? e.message : "ESV fetch failed.");
     }
-    memory.put(passage);
+    // Normalize memory keys to chapter + original query.
+    memory.put({ ...chapter, query: parsed.chapterQuery });
+    memory.put({ ...chapter, query });
   }
 
-  const pdfPath = await writeOrReusePdf(app, settings.pdfFolder, passage);
-  const reused = fromMemory || fromVaultPdf;
-  if (reused && (await findPdf(app, settings.pdfFolder, passage.canonical))) {
-    fromVaultPdf = fromVaultPdf || !fromMemory;
-  }
+  const title = slideTitle(parsed, chapter.canonical);
+  const slidePassage = extractVerseRange(
+    chapter.passage,
+    parsed.verseStart,
+    parsed.verseEnd,
+  );
+  const slide: EsvPassage = {
+    query,
+    canonical: title,
+    passage: slidePassage,
+    fetchedAt: chapter.fetchedAt,
+  };
+
+  const pdfPath = await writeOrReusePdf(app, settings.pdfFolder, slide);
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
-    const note = await writeCappedVerseNote(app, settings.verseNotesFolder, passage);
+    const note = await writeCappedChapterNote(
+      app,
+      settings.verseNotesFolder,
+      parsed,
+      {
+        ...chapter,
+        query: parsed.chapterQuery,
+        canonical: chapter.canonical.includes(":")
+          ? parsed.chapterTitle
+          : chapter.canonical,
+      },
+    );
     if (note.skipped) {
-      new Notice(`PDF saved; verse note skipped: ${note.skipped}`);
+      new Notice(`PDF saved; chapter note skipped: ${note.skipped}`);
     } else {
       notePath = note.path;
       if (note.evicted.length) {
         new Notice(
-          `Evicted ${note.evicted.length} old verse note(s) to stay under ESV cache caps.`,
+          `Evicted ${note.evicted.length} old chapter file(s) to stay under ESV cache caps.`,
         );
       }
     }
@@ -97,9 +152,15 @@ export async function insertScripturePassage(
   }
 
   const ms = Math.round(performance.now() - started);
-  const src = fromMemory ? "memory" : fromVaultPdf ? "vault" : "ESV";
+  const src = fromMemory
+    ? "memory"
+    : fromChapterFile
+      ? "chapter"
+      : fromVaultPdf
+        ? "vault"
+        : "ESV";
   new Notice(
-    `${passage.canonical} → ${pdfPath} (${ms}ms, ${src}). FineNotes: Insert PDF / drop.`,
+    `${title} → ${pdfPath} (${ms}ms, ${src}). FineNotes: Insert PDF / drop.`,
   );
 
   return {
@@ -107,8 +168,9 @@ export async function insertScripturePassage(
     notePath,
     fromMemory,
     fromVaultPdf,
+    fromChapterFile,
     ms,
-    canonical: passage.canonical,
+    canonical: title,
   };
 }
 
