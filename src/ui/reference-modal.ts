@@ -42,7 +42,7 @@ export class ReferenceModal extends Modal {
 
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Fetches the full chapter into ESV/{Book}/… (capped), and writes a one-page PDF of the verses you typed for FineNotes Insert PDF / drop.",
+      text: "Fetches the full chapter into Bibles/ESV/{Book}/… using ESV canonical book names (capped), and writes a one-page PDF of the verses you typed for FineNotes Insert PDF / drop.",
     });
 
     new Setting(contentEl)

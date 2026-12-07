@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import {
+  bookFromCanonical,
+  chapterFromCanonical,
+  resolveBookName,
+} from "../src/util/books";
+import {
+  chapterFilePath,
+  parseReference,
+  slideTitle,
+  withCanonicalBook,
+} from "../src/util/reference";
+import { slugifyReference } from "../src/util/slug";
+
+describe("resolveBookName", () => {
+  it("expands shorthand and misspellings", () => {
+    expect(resolveBookName("gal")).toBe("Galatians");
+    expect(resolveBookName("GAL")).toBe("Galatians");
+    expect(resolveBookName("Galations")).toBe("Galatians");
+    expect(resolveBookName("1 jn")).toBe("1 John");
+    expect(resolveBookName("ps")).toBe("Psalm");
+  });
+});
+
+describe("bookFromCanonical", () => {
+  it("uses ESV canonical, not typed shorthand", () => {
+    expect(bookFromCanonical("Galatians 2")).toBe("Galatians");
+    expect(bookFromCanonical("Galatians 2:20")).toBe("Galatians");
+    expect(bookFromCanonical("1 John 1:1")).toBe("1 John");
+    expect(bookFromCanonical("Song of Solomon 2:1")).toBe("Song of Solomon");
+  });
+});
+
+describe("parseReference aliases", () => {
+  it("parses gal 2:20 into Galatians paths", () => {
+    const p = parseReference("gal 2:20")!;
+    expect(p.book).toBe("Galatians");
+    expect(p.chapterQuery).toBe("Galatians 2");
+    expect(chapterFilePath("Bibles/ESV", p.book, p.chapter)).toBe(
+      "Bibles/ESV/Galatians/Galatians 2.md",
+    );
+  });
+});
+
+describe("slideTitle from ESV canonical", () => {
+  it("never keeps typed shorthand in the PDF title", () => {
+    const typed = parseReference("gal 2:20")!;
+    // Even if parse somehow left a bad book, ESV canonical wins:
+    const bad = { ...typed, book: "gal" };
+    expect(slideTitle(bad, "Galatians 2")).toBe("Galatians 2:20");
+    expect(slugifyReference(slideTitle(bad, "Galatians 2"))).toBe(
+      "Galatians-2-20",
+    );
+  });
+
+  it("withCanonicalBook rewrites folder names", () => {
+    const typed = parseReference("gal 2:20")!;
+    const fixed = withCanonicalBook({ ...typed, book: "gal" }, "Galatians 2:20");
+    expect(fixed.book).toBe("Galatians");
+    expect(fixed.chapterTitle).toBe("Galatians 2");
+  });
+});
+
+describe("chapterFromCanonical", () => {
+  it("reads chapter numbers", () => {
+    expect(chapterFromCanonical("Galatians 2")).toBe(2);
+    expect(chapterFromCanonical("Galatians 2:20")).toBe(2);
+  });
+});

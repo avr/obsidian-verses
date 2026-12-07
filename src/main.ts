@@ -1,6 +1,6 @@
-import { Notice, Plugin } from "obsidian";
+import { Notice, Plugin, TFile } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
-import { insertScripturePassage } from "./insert";
+import { getLastVersePdfPath, insertScripturePassage } from "./insert";
 import {
   DEFAULT_SECRET_ID,
   DEFAULT_SETTINGS,
@@ -34,6 +34,49 @@ export default class ObsidianVersesPlugin extends Plugin {
       callback: () => {
         this.memoryCache.clear();
         new Notice("Scripture memory cache cleared.");
+      },
+    });
+
+    this.addCommand({
+      id: "copy-last-verse-pdf-path",
+      name: "Copy last verse PDF path",
+      callback: async () => {
+        const path = getLastVersePdfPath();
+        if (!path) {
+          new Notice("No verse PDF yet this session. Insert a passage first.");
+          return;
+        }
+        await navigator.clipboard.writeText(path);
+        new Notice(`Copied: ${path} — FineNotes: Insert PDF → From vault.`);
+      },
+    });
+
+    this.addCommand({
+      id: "reveal-last-verse-pdf",
+      name: "Reveal last verse PDF in file explorer",
+      callback: async () => {
+        const path = getLastVersePdfPath();
+        if (!path) {
+          new Notice("No verse PDF yet this session. Insert a passage first.");
+          return;
+        }
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) {
+          new Notice(`PDF missing: ${path}`);
+          return;
+        }
+        const leaf = this.app.workspace.getLeaf(false);
+        await leaf.openFile(file);
+        // Reveal in file explorer when the API exists (desktop + many mobile builds).
+        const explorer = (
+          this.app as unknown as {
+            showInFolder?: (path: string) => void;
+          }
+        ).showInFolder;
+        if (typeof explorer === "function") explorer.call(this.app, path);
+        else {
+          new Notice(`Opened ${path}. Drop onto FineNotes or Insert PDF → From vault.`);
+        }
       },
     });
 
@@ -71,9 +114,12 @@ export default class ObsidianVersesPlugin extends Plugin {
       DEFAULT_SETTINGS,
       (await this.loadData()) as Partial<ScriptureInsertSettings>,
     );
-    // Migrate older default folder if still on pre-chapter layout.
-    if (this.settings.verseNotesFolder === "Verses/ESV") {
-      this.settings.verseNotesFolder = "ESV";
+    // Migrate older default chapter roots → Bibles/ESV.
+    if (
+      this.settings.verseNotesFolder === "Verses/ESV" ||
+      this.settings.verseNotesFolder === "ESV"
+    ) {
+      this.settings.verseNotesFolder = "Bibles/ESV";
     }
     if (this.settings.fetchFullChapter === undefined) {
       this.settings.fetchFullChapter = true;

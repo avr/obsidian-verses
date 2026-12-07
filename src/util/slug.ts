@@ -1,3 +1,5 @@
+import { bookFromCanonical as bookFromCanonicalImpl } from "./books";
+
 /** Safe vault file stem from a canonical reference like "Romans 8:1–4". */
 export function slugifyReference(canonical: string): string {
   return canonical
@@ -13,6 +15,5 @@ export function slugifyReference(canonical: string): string {
 
 /** Book folder name from a canonical like "John 3:16" → "John". */
 export function bookFromCanonical(canonical: string): string {
-  const m = canonical.trim().match(/^((?:\d\s+)?[A-Za-z]+(?:\s+[A-Za-z]+)?)/);
-  return m?.[1]?.trim() ?? "Unknown";
+  return bookFromCanonicalImpl(canonical);
 }

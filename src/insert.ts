@@ -12,6 +12,7 @@ import {
   extractVerseRange,
   parseReference,
   slideTitle,
+  withCanonicalBook,
 } from "./util/reference";
 import { slugifyReference } from "./util/slug";
 
@@ -25,6 +26,13 @@ export interface InsertResult {
   canonical: string;
 }
 
+/** Last successful PDF path (for FineNotes handoff helpers). */
+let lastPdfPath: string | null = null;
+
+export function getLastVersePdfPath(): string | null {
+  return lastPdfPath;
+}
+
 export async function insertScripturePassage(
   app: App,
   settings: ScriptureInsertSettings,
@@ -35,10 +43,10 @@ export async function insertScripturePassage(
   const query = reference.trim();
   if (!query) throw new Error("Reference is empty.");
 
-  const parsed = parseReference(query);
-  if (!parsed) {
+  const parsedIn = parseReference(query);
+  if (!parsedIn) {
     throw new Error(
-      `Could not parse “${query}”. Try John 3:16, Romans 8:1-4, or Psalm 23.`,
+      `Could not parse “${query}”. Try John 3:16, Romans 8:1-4, gal 2:20, or Psalm 23.`,
     );
   }
 
@@ -46,38 +54,24 @@ export async function insertScripturePassage(
   let fromVaultPdf = false;
   let fromChapterFile = false;
 
-  // Fast path: PDF for this exact citation already exists.
-  const existingPdf = await findPdf(app, settings.pdfFolder, slideTitle(parsed, query));
-  if (existingPdf) {
-    fromVaultPdf = true;
-    if (settings.openPdfAfterWrite) await openPdf(app, existingPdf);
-    new Notice(
-      `PDF ready (cached): ${existingPdf} — FineNotes: Insert PDF / drop.`,
-    );
-    return {
-      pdfPath: existingPdf,
-      fromMemory: false,
-      fromVaultPdf: true,
-      fromChapterFile: false,
-      ms: Math.round(performance.now() - started),
-      canonical: slideTitle(parsed, query),
-    };
-  }
-
-  // Resolve chapter text: memory → chapter MD → ESV API.
+  // Resolve chapter text first so paths/titles always use ESV canonical book names.
   let chapter: EsvPassage | undefined =
-    memory.get(parsed.chapterQuery) ?? memory.get(query);
+    memory.get(parsedIn.chapterQuery) ?? memory.get(query);
 
   if (chapter) {
     fromMemory = true;
   }
 
   if (!chapter && settings.writeVerseNotes) {
-    const cached = await readChapterPassage(app, settings.verseNotesFolder, parsed);
+    const cached = await readChapterPassage(
+      app,
+      settings.verseNotesFolder,
+      parsedIn,
+    );
     if (cached) {
       fromChapterFile = true;
       chapter = {
-        query: parsed.chapterQuery,
+        query: parsedIn.chapterQuery,
         canonical: cached.canonical,
         passage: cached.passage,
         fetchedAt: Date.now(),
@@ -94,19 +88,40 @@ export async function insertScripturePassage(
       );
     }
     const fetchQuery =
-      settings.fetchFullChapter !== false ? parsed.chapterQuery : query;
+      settings.fetchFullChapter !== false ? parsedIn.chapterQuery : query;
     try {
       chapter = await fetchEsvPassage({ apiKey, query: fetchQuery });
     } catch (e) {
       if (e instanceof EsvApiError) throw e;
       throw new Error(e instanceof Error ? e.message : "ESV fetch failed.");
     }
-    // Normalize memory keys to chapter + original query.
-    memory.put({ ...chapter, query: parsed.chapterQuery });
+    memory.put({ ...chapter, query: parsedIn.chapterQuery });
     memory.put({ ...chapter, query });
   }
 
+  // Book folder + PDF titles come from ESV canonical, never typed shorthand.
+  const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
+
+  // Fast path only after we know the canonical title (avoids gal-2-20.pdf).
+  const existingPdf = await findPdf(app, settings.pdfFolder, title);
+  if (existingPdf) {
+    fromVaultPdf = true;
+    lastPdfPath = existingPdf;
+    if (settings.openPdfAfterWrite) await openPdf(app, existingPdf);
+    new Notice(
+      `PDF ready (cached): ${existingPdf} — FineNotes: Insert PDF / drop (or copy path command).`,
+    );
+    return {
+      pdfPath: existingPdf,
+      fromMemory,
+      fromVaultPdf: true,
+      fromChapterFile,
+      ms: Math.round(performance.now() - started),
+      canonical: title,
+    };
+  }
+
   const slidePassage = extractVerseRange(
     chapter.passage,
     parsed.verseStart,
@@ -120,6 +135,7 @@ export async function insertScripturePassage(
   };
 
   const pdfPath = await writeOrReusePdf(app, settings.pdfFolder, slide);
+  lastPdfPath = pdfPath;
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
@@ -130,9 +146,7 @@ export async function insertScripturePassage(
       {
         ...chapter,
         query: parsed.chapterQuery,
-        canonical: chapter.canonical.includes(":")
-          ? parsed.chapterTitle
-          : chapter.canonical,
+        canonical: `${parsed.book} ${parsed.chapter}`,
       },
     );
     if (note.skipped) {

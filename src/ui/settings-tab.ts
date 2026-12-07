@@ -105,7 +105,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Write chapter Markdown")
       .setDesc(
-        "Cache full chapters as ESV/{Book}/{Book} {n}.md (Disciple’s Journal style). Capped ≤500 verses / half a book.",
+        "Cache full chapters as Bibles/ESV/{Book}/{Book} {n}.md (canonical book names from ESV). Capped ≤500 verses / half a book.",
       )
       .addToggle((t) =>
         t.setValue(this.plugin.settings.writeVerseNotes).onChange(async (v) => {
@@ -116,10 +116,12 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Chapter notes root")
-      .setDesc("Root folder for chapter files (default ESV → ESV/Genesis/Genesis 1.md).")
+      .setDesc(
+        "Root folder for chapter files (default Bibles/ESV → Bibles/ESV/Galatians/Galatians 2.md). Book folders always use ESV canonical names, not typed shorthand.",
+      )
       .addText((text) =>
         text
-          .setPlaceholder("ESV")
+          .setPlaceholder("Bibles/ESV")
           .setValue(this.plugin.settings.verseNotesFolder)
           .onChange(async (v) => {
             this.plugin.settings.verseNotesFolder = v.replace(/^\/+|\/+$/g, "");

@@ -10,18 +10,19 @@ Target: **2–3 rapid refs during a sermon** (~under 5 seconds per slide once Ob
 
 | Artifact | Default path | Notes |
 | --- | --- | --- |
-| Chapter Markdown | `ESV/{Book}/{Book} {chapter}.md` | e.g. `ESV/Genesis/Genesis 1.md` |
-| PDF slide | `Attachments/VerseSlides/{Cited-slug}.pdf` | e.g. `Romans-8-1-4.pdf` — **cited range only**, not the whole chapter |
+| Chapter Markdown | `Bibles/ESV/{Book}/{Book} {chapter}.md` | e.g. `Bibles/ESV/Galatians/Galatians 2.md` — **Book** always from ESV `canonical`, never typed `gal` |
+| PDF slide | `Attachments/VerseSlides/{Cited-slug}.pdf` | e.g. `Galatians-2-20.pdf` — **cited range only**, full book name |
 
 Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin `id`).
 
 ## How a request works
 
-1. Parse `John 3:16` / `Romans 8:1-4` / `Psalm 23`.
-2. Resolve chapter text, in order: **memory** → existing **`ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
-3. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-4. Write/reuse the PDF; write the chapter file if missing (governor: ≤500 verses / ≤½ book, LRU eviction).
-5. Open PDF; notice shows ms + source (`memory` / `chapter` / `ESV`).
+1. Parse `John 3:16` / `Romans 8:1-4` / `gal 2:20` / `Psalm 23` (aliases expand for cache lookup).
+2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
+3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
+4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
+5. Write/reuse the PDF; write the chapter file if missing (governor: ≤500 verses / ≤½ book, LRU eviction).
+6. Open PDF; notice shows ms + source (`memory` / `chapter` / `ESV`).
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs.
 
@@ -47,7 +48,9 @@ If you previously installed under `bible-notes-scripture-insert`, remove that fo
 - Obsidian foreground; Auto-Lock **off** (FineNotes audio stops when Obsidian hides/locks).
 - Pre-warm sermon chapters before service (one insert each).
 - Short citations on the PDF; chapter text lives in Markdown for cross-refs.
-- Keep the [Verse Slide Shortcut](https://github.com/avr) / Project shortcut docs as fallback.
+- After insert: **Insert PDF → From vault**, or **drop** the PDF onto the open notebook. Commands **Copy last verse PDF path** / **Reveal last verse PDF** help on iPad.
+- FineNotes 3.x **PDF tabs** (“Keep beside notebook”) and opt-in **Import PDF with notes space** (Room-for-notes paper) reduce layout friction *after* the PDF exists — there is still **no public URI/API** for another plugin to inject a PDF into the active notebook in one tap.
+- Keep the Project Verse Slide Shortcut docs as fallback.
 
 ## Latency
 
@@ -66,7 +69,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | --- | --- |
 | Secret id (Keychain) | `esv-api-key` (lowercase + dashes; falls back to plugin settings on mobile) |
 | PDF folder | `Attachments/VerseSlides` |
-| Chapter notes root | `ESV` |
+| Chapter notes root | `Bibles/ESV` |
 | Write chapter Markdown | on |
 | Fetch full chapter | **on** |
 | Open PDF after write | on |

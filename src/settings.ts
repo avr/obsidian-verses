@@ -15,7 +15,7 @@ export interface ScriptureInsertSettings {
   pdfFolder: string;
   /**
    * Root for Disciple’s Journal–style chapter Markdown:
-   * `{folder}/{Book}/{Book} {chapter}.md` (default `ESV`).
+   * `{folder}/{Book}/{Book} {chapter}.md` (default `Bibles/ESV`).
    */
   verseNotesFolder: string;
   /** Write capped Markdown chapter notes alongside PDFs. */
@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   esvSecretName: DEFAULT_SECRET_ID,
   esvApiKeyLocal: "",
   pdfFolder: "Attachments/VerseSlides",
-  verseNotesFolder: "ESV",
+  verseNotesFolder: "Bibles/ESV",
   writeVerseNotes: true,
   fetchFullChapter: true,
   openPdfAfterWrite: true,

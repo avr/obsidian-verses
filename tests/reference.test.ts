@@ -45,9 +45,13 @@ describe("parseReference", () => {
 });
 
 describe("chapterFilePath", () => {
-  it("matches Disciple’s Journal layout", () => {
-    expect(chapterFilePath("ESV", "Genesis", 1)).toBe("ESV/Genesis/Genesis 1.md");
-    expect(chapterFilePath("ESV", "1 John", 2)).toBe("ESV/1 John/1 John 2.md");
+  it("matches Disciple’s Journal layout under Bibles/ESV", () => {
+    expect(chapterFilePath("Bibles/ESV", "Genesis", 1)).toBe(
+      "Bibles/ESV/Genesis/Genesis 1.md",
+    );
+    expect(chapterFilePath("Bibles/ESV", "1 John", 2)).toBe(
+      "Bibles/ESV/1 John/1 John 2.md",
+    );
   });
 });
 
@@ -68,10 +72,11 @@ describe("extractVerseRange", () => {
 });
 
 describe("slideTitle", () => {
-  it("formats citation titles", () => {
+  it("formats citation titles from ESV canonical", () => {
     const p = parseReference("Romans 8:1-4")!;
-    expect(slideTitle(p, "x")).toBe("Romans 8:1-4");
+    expect(slideTitle(p, "Romans 8")).toBe("Romans 8:1-4");
+    expect(slideTitle(p, "Romans 8:1-4")).toBe("Romans 8:1-4");
     const c = parseReference("Psalm 23")!;
-    expect(slideTitle(c, "x")).toBe("Psalm 23");
+    expect(slideTitle(c, "Psalm 23")).toBe("Psalm 23");
   });
 });

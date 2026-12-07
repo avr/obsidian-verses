@@ -1,12 +1,15 @@
+import { bookFromCanonical, resolveBookName } from "./books";
+
 export interface ParsedReference {
   raw: string;
+  /** Best-effort book name (aliases expanded); prefer ESV canonical after fetch. */
   book: string;
   chapter: number;
   /** Inclusive verse start, if the user cited verses. */
   verseStart?: number;
   /** Inclusive verse end (defaults to verseStart). */
   verseEnd?: number;
-  /** ESV `q` for the whole chapter, e.g. "Romans 8". */
+  /** ESV `q` for the whole chapter, e.g. "Romans 8" / "Galatians 2". */
   chapterQuery: string;
   /** Display title for the chapter file, e.g. "Romans 8". */
   chapterTitle: string;
@@ -16,7 +19,7 @@ export interface ParsedReference {
 
 /**
  * Parse a user reference into book / chapter / optional verse range.
- * Supports `John 3:16`, `Romans 8:1-4`, `1 John 2:1–3`, `Psalm 23`.
+ * Supports `John 3:16`, `Romans 8:1-4`, `1 John 2:1–3`, `Psalm 23`, `gal 2:20`.
  * Multi-chapter spans are rejected (fetch one chapter at a time).
  */
 export function parseReference(input: string): ParsedReference | null {
@@ -29,7 +32,7 @@ export function parseReference(input: string): ParsedReference | null {
   );
   if (!m) return null;
 
-  const book = normalizeBookName(m[1] ?? "");
+  const book = resolveBookName(m[1] ?? "");
   const chapter = Number(m[2]);
   if (!book || !Number.isFinite(chapter) || chapter < 1) return null;
 
@@ -59,13 +62,6 @@ export function parseReference(input: string): ParsedReference | null {
     chapterTitle,
     wholeChapter: verseStart === undefined,
   };
-}
-
-function normalizeBookName(book: string): string {
-  const t = book.trim().replace(/\s+/g, " ");
-  if (/^psalms?$/i.test(t)) return "Psalm";
-  if (/^song of (songs|solomon)$/i.test(t)) return "Song of Solomon";
-  return t.replace(/^(\d)\s*/, "$1 "); // "1John" already spaced by regex
 }
 
 /** Disciple’s Journal / Local Bible Ref path stem: `Genesis 1`. */
@@ -113,11 +109,33 @@ export function extractVerseRange(
   return parts.length > 0 ? parts.join("\n\n") : text;
 }
 
-/** Slide title: cited range when present, else chapter title. */
-export function slideTitle(parsed: ParsedReference, canonicalFallback: string): string {
-  if (parsed.verseStart === undefined) return parsed.chapterTitle;
+/**
+ * Slide / PDF title from ESV canonical book + cited verses.
+ * Never use typed shorthand for the book segment.
+ */
+export function slideTitle(
+  parsed: ParsedReference,
+  esvCanonical: string,
+): string {
+  const book = bookFromCanonical(esvCanonical) || parsed.book;
+  if (parsed.verseStart === undefined) return `${book} ${parsed.chapter}`;
   if (parsed.verseEnd === undefined || parsed.verseEnd === parsed.verseStart) {
-    return `${parsed.book} ${parsed.chapter}:${parsed.verseStart}`;
+    return `${book} ${parsed.chapter}:${parsed.verseStart}`;
   }
-  return `${parsed.book} ${parsed.chapter}:${parsed.verseStart}-${parsed.verseEnd}`;
+  return `${book} ${parsed.chapter}:${parsed.verseStart}-${parsed.verseEnd}`;
+}
+
+/** Rewrite a parsed ref so book/chapterTitle/chapterQuery match ESV canonical. */
+export function withCanonicalBook(
+  parsed: ParsedReference,
+  esvCanonical: string,
+): ParsedReference {
+  const book = bookFromCanonical(esvCanonical) || parsed.book;
+  const chapterTitle = `${book} ${parsed.chapter}`;
+  return {
+    ...parsed,
+    book,
+    chapterTitle,
+    chapterQuery: chapterTitle,
+  };
 }

@@ -83,7 +83,8 @@ export async function readChapterPassage(
 
 /**
  * Write Disciple’s Journal–style chapter file:
- * `{folder}/{Book}/{Book} {chapter}.md` e.g. `ESV/Genesis/Genesis 1.md`.
+ * `{folder}/{Book}/{Book} {chapter}.md` e.g. `Bibles/ESV/Galatians/Galatians 2.md`.
+ * `parsed.book` must already be the ESV canonical English name.
  * Stores the **full chapter** passage under Crossway cache caps.
  */
 export async function writeCappedChapterNote(
@@ -118,9 +119,10 @@ export async function writeCappedChapterNote(
   const dir = normalizePath(`${folder}/${parsed.book}`);
   await ensureFolder(app, dir);
 
+  const chapterCanonical = `${parsed.book} ${parsed.chapter}`;
   const body = `---
 reference: "${escapeYaml(parsed.raw)}"
-canonical: "${escapeYaml(chapter.canonical)}"
+canonical: "${escapeYaml(chapterCanonical)}"
 book: "${escapeYaml(parsed.book)}"
 chapter: ${parsed.chapter}
 translation: ESV
@@ -130,7 +132,7 @@ fetched: ${new Date(chapter.fetchedAt).toISOString()}
 verse_count: ${verseCount}
 ---
 
-# ${parsed.chapterTitle}
+# ${chapterCanonical}
 
 ${chapter.passage.trim()}
 
