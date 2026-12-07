@@ -2,7 +2,7 @@
 
 Obsidian companion for Aaron’s FineNotes sermon-capture path ([avr/obsidian-verses](https://github.com/avr/obsidian-verses)):
 
-**Insert passage** → type a reference → fetch **ESV** (default: **whole chapter**) → cache Disciple’s Journal–style Markdown → write a **LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
+**Insert passage** → type a reference → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write a **LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
 
 Plugin **id** (BRAT / install folder): `obsidian-verses`. User-facing name: **Verse Slides**.
 
@@ -12,7 +12,7 @@ Target: **2–3 rapid refs during a sermon** (~under 5 seconds per slide once Ob
 
 | Artifact | Default path | Notes |
 | --- | --- | --- |
-| Chapter Markdown | `Bibles/ESV/{Book}/{Book} {chapter}.md` | e.g. `Bibles/ESV/Galatians/Galatians 2.md` — **Book** always from ESV `canonical`, never typed `gal` |
+| Chapter Markdown (Local Bible Ref) | `Bibles/ESV/{Book}/{Book} {chapter}.md` | `<sup>n</sup>` marks; e.g. `Bibles/ESV/Galatians/Galatians 2.md` — **Book** from ESV `canonical` |
 | PDF slide | `Attachments/VerseSlides/{Cited-slug}.pdf` | e.g. `Galatians-2-20.pdf` — **cited range only**, full book name |
 
 Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin `id`).
@@ -23,10 +23,10 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. Build the PDF with **auto-fit** body (fixed title size), **biblical** paragraphs by default (poetry as modest indent / MD blockquotes); multi-page at min size if needed — no silent verse drop. Write/refresh the chapter file.
+5. Build the **LATB PDF** (cited range; CPL auto-fit; separate from MD). Write/refresh the chapter file in **Local Bible Ref** format (`version`/`book`/`chapter` frontmatter, `<sup>n</sup>`, poetry `>`). Re-insert always rewrites chapter MD.
 6. Open PDF; notice shows ms + source and page count when &gt;1.
 
-Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs.
+Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs. Compatible with [Local Bible Ref](https://github.com/c4mpbellsoup/local-bible-ref) / Disciple’s Journal paths (`Bibles/ESV/…`).
 
 ## Install on iPad
 

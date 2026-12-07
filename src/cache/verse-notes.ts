@@ -33,7 +33,8 @@ async function readVerseMeta(app: App, file: TFile): Promise<CachedVerseNote | n
   const m = text.match(FRONTMATTER_RE);
   if (!m) return null;
   const fm = m[1] ?? "";
-  if (!/translation:\s*ESV/i.test(fm)) return null;
+  // Local Bible Ref uses `version: ESV`; older notes used `translation: ESV`.
+  if (!/(?:^|\n)(?:version|translation):\s*ESV\b/i.test(fm)) return null;
   const book =
     pick(fm, "book") ??
     file.path.split("/").at(-2) ??
@@ -73,12 +74,14 @@ export async function readChapterPassage(
   const text = await app.vault.read(file);
   const m = text.match(FRONTMATTER_RE);
   const body = m ? text.slice(m[0].length) : text;
-  const withoutFooter = stripMarkdownArtifacts(
-    body.replace(/\n---\n[\s\S]*$/u, ""),
-  );
-  if (!withoutFooter) return null;
-  // Reverse MD poetry blockquotes + Unicode superscripts → `[n]` for PDF.
-  const passage = withoutFooter
+  // Local Bible Ref: ignore everything after the first horizontal rule (nav / footnotes / attribution).
+  const beforeHr = body.replace(/\n---\n[\s\S]*$/u, "");
+  const withoutChrome = stripMarkdownArtifacts(beforeHr)
+    .replace(/\*\*\d+\*\*\s*/g, "") // bold chapter numbers (**8**)
+    .trim();
+  if (!withoutChrome) return null;
+  // Reverse MD poetry blockquotes + <sup>n</sup> / legacy Unicode → `[n]` for PDF.
+  const passage = withoutChrome
     .split("\n")
     .map((line) => {
       const row = line.startsWith("> ")
@@ -89,19 +92,20 @@ export async function readChapterPassage(
       return restoreBracketVerses(row);
     })
     .join("\n");
-  // Second pass: strip any heading that survived quote/superscript restore.
-  const cleaned = stripMarkdownArtifacts(passage);
+  const cleaned = stripMarkdownArtifacts(passage).replace(/\*\*\d+\*\*\s*/g, "").trim();
   if (!cleaned) return null;
-  const canonical =
-    (m ? pick(m[1] ?? "", "canonical") : undefined) ?? parsed.chapterTitle;
+  const book = (m ? pick(m[1] ?? "", "book") : undefined) ?? parsed.book;
+  const chapter =
+    Number(m ? pick(m[1] ?? "", "chapter") : "") || parsed.chapter;
+  const canonical = `${book} ${chapter}`;
   return { path, passage: cleaned, canonical };
 }
 
 /**
- * Write Disciple’s Journal–style chapter file:
+ * Write Local Bible Ref–compatible chapter file:
  * `{folder}/{Book}/{Book} {chapter}.md` e.g. `Bibles/ESV/Galatians/Galatians 2.md`.
  * `parsed.book` must already be the ESV canonical English name.
- * Stores the **full chapter** passage under Crossway cache caps.
+ * Re-insert always rewrites the body to the current format.
  */
 export async function writeCappedChapterNote(
   app: App,
@@ -112,12 +116,11 @@ export async function writeCappedChapterNote(
   const path = normalizePath(chapterFilePath(folder, parsed.book, parsed.chapter));
   const verseCount = estimateVerseCount(chapter.canonical, chapter.passage);
 
-  const chapterCanonical = `${parsed.book} ${parsed.chapter}`;
-  const body = chapterNoteBody(parsed, chapter, chapterCanonical, verseCount);
+  const body = chapterNoteBody(parsed, chapter, verseCount);
 
   const existingFile = app.vault.getAbstractFileByPath(path);
   if (existingFile instanceof TFile) {
-    // Refresh body so layout/formatting fixes apply on re-insert.
+    // Always rewrite so Local Bible Ref / layout fixes apply on re-insert.
     await app.vault.modify(existingFile, body);
     return { path, evicted: [], reused: true };
   }
@@ -144,26 +147,24 @@ export async function writeCappedChapterNote(
   return { path, evicted: plan.evict };
 }
 
+/**
+ * Local Bible Ref frontmatter + body (see markdown-webp examples).
+ * Extra keys (`fetched`, `verse_count`, `source`) are ignored by LBR and used for our cache governor.
+ */
 function chapterNoteBody(
   parsed: ParsedReference,
   chapter: EsvPassage,
-  chapterCanonical: string,
   verseCount: number,
 ): string {
-  const formatted = formatPassageForMarkdown(chapter.passage);
+  const formatted = formatPassageForMarkdown(chapter.passage, parsed.chapter);
   return `---
-reference: "${escapeYaml(parsed.raw)}"
-canonical: "${escapeYaml(chapterCanonical)}"
-book: "${escapeYaml(parsed.book)}"
+version: ESV
+book: ${yamlScalar(parsed.book)}
 chapter: ${parsed.chapter}
-translation: ESV
 source: api.esv.org
-unit: chapter
 fetched: ${new Date(chapter.fetchedAt).toISOString()}
 verse_count: ${verseCount}
 ---
-
-# ${chapterCanonical}
 
 ${formatted}
 
@@ -185,8 +186,10 @@ async function ensureFolder(app: App, folder: string): Promise<void> {
   }
 }
 
-function escapeYaml(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+/** Quote only when YAML needs it (spaces, special chars). */
+function yamlScalar(s: string): string {
+  if (/^[\w.-]+$/u.test(s)) return s;
+  return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 const SUPER_TO_DIGIT: Record<string, string> = {
@@ -202,10 +205,15 @@ const SUPER_TO_DIGIT: Record<string, string> = {
   "⁹": "9",
 };
 
-/** Turn Unicode superscript verse runs back into `[n]` for the PDF pipeline. */
+/**
+ * Turn Local Bible Ref `<sup>n</sup>` and legacy Unicode superscripts
+ * back into `[n]` for the PDF pipeline.
+ */
 function restoreBracketVerses(text: string): string {
-  return text.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (run) => {
-    const digits = [...run].map((ch) => SUPER_TO_DIGIT[ch] ?? "").join("");
-    return digits ? `[${digits}]` : run;
-  });
+  return text
+    .replace(/<sup>\s*(\d+)\s*<\/sup>/gi, "[$1]")
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (run) => {
+      const digits = [...run].map((ch) => SUPER_TO_DIGIT[ch] ?? "").join("");
+      return digits ? `[${digits}]` : run;
+    });
 }

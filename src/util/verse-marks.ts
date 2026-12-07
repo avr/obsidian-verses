@@ -42,11 +42,19 @@ export function unicodeSuperscript(n: number): string {
     .join("");
 }
 
-/** Replace `[n]` with Unicode superscripts (LATB-like in MD preview). */
+/** Replace `[n]` with Unicode superscripts (LATB PDF / plain display). */
 export function toLatbVerseMarks(text: string): string {
   return text.replace(/\[(\d+)\]/g, (_m, digits: string) =>
     unicodeSuperscript(Number(digits)),
   );
+}
+
+/**
+ * Local Bible Ref verse marks: `<sup>n</sup>`
+ * @see https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format
+ */
+export function toLocalBibleRefVerseMarks(text: string): string {
+  return text.replace(/\[(\d+)\]/g, (_m, digits: string) => `<sup>${digits}</sup>`);
 }
 
 /** Verse glyph size relative to body (LATB ~ half / slightly larger). */

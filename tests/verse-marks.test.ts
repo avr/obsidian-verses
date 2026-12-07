@@ -6,10 +6,11 @@ import {
   lighterInk,
   parseRuns,
   toLatbVerseMarks,
+  toLocalBibleRefVerseMarks,
   unicodeSuperscript,
 } from "../src/util/verse-marks";
 
-describe("LATB verse marks", () => {
+describe("LATB verse marks (PDF)", () => {
   it("parses bracket markers into verse runs", () => {
     const runs = parseRuns("[1] Hello [2] world");
     expect(runs).toEqual([
@@ -33,6 +34,30 @@ describe("LATB verse marks", () => {
   });
 });
 
+describe("Local Bible Ref verse marks (chapter MD)", () => {
+  it("emits <sup>n</sup>", () => {
+    expect(toLocalBibleRefVerseMarks("[19] Let no one")).toBe(
+      "<sup>19</sup> Let no one",
+    );
+    expect(toLocalBibleRefVerseMarks("[1] A [12] B")).toBe(
+      "<sup>1</sup> A <sup>12</sup> B",
+    );
+  });
+
+  it("formats chapter body like markdown-webp", () => {
+    const md = formatPassageForMarkdown(
+      "[1] First verse. [2] Second verse.\n    \"Quoted line\"",
+      8,
+    );
+    expect(md).toContain("**8**");
+    expect(md).toContain("<sup>1</sup>");
+    expect(md).toContain("<sup>2</sup>");
+    expect(md).not.toContain("[1]");
+    expect(md).not.toContain("¹");
+    expect(md).toContain("> ");
+  });
+});
+
 describe("PDF wrap keeps verse runs", () => {
   it("emits verse runs for biblical wrapping", () => {
     const font = {
@@ -49,21 +74,12 @@ describe("PDF wrap keeps verse runs", () => {
       l.runs.filter((r) => r.kind === "verse"),
     );
     expect(verses.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([1, 2]);
-    expect(lines.every((l) => !l.runs.some((r) => r.kind === "text" && r.text.includes("[")))).toBe(
-      true,
-    );
+    expect(
+      lines.every(
+        (l) =>
+          !l.runs.some((r) => r.kind === "text" && r.text.includes("[")),
+      ),
+    ).toBe(true);
     void DEFAULT_SLIDE_STYLE;
-  });
-});
-
-describe("markdown LATB marks", () => {
-  it("uses superscripts in formatted chapter body", () => {
-    const md = formatPassageForMarkdown(
-      "[1] First verse. [2] Second verse.\n    \"Quoted line\"",
-    );
-    expect(md).toContain("¹");
-    expect(md).toContain("²");
-    expect(md).not.toContain("[1]");
-    expect(md).toContain("> ");
   });
 });

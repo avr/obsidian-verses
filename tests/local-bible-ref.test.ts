@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { formatPassageForMarkdown } from "../src/util/passage-format";
+import { stripMarkdownArtifacts } from "../src/util/strip-md";
+
+/**
+ * Shape checks against Local Bible Ref + markdown-webp examples
+ * (https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format,
+ *  https://github.com/c4mpbellsoup/markdown-webp Romans 8 / Psalms 23).
+ */
+describe("Local Bible Ref chapter shape", () => {
+  it("matches WEBP Romans 8 essentials", () => {
+    const raw = `[1] There is therefore now no condemnation. [2] For the law of the Spirit.
+
+[9] You, however, are not in the flesh.
+
+[36] As it is written,
+    "For your sake we are being killed all the day long;
+    we are regarded as sheep to be slaughtered."
+[37] No, in all these things we are more than conquerors.`;
+    const body = formatPassageForMarkdown(raw, 8);
+    expect(body).toMatch(/^\*\*8\*\* <sup>1<\/sup>/);
+    expect(body).toContain("<sup>2</sup>");
+    expect(body).toContain("<sup>9</sup>");
+    expect(body).toMatch(/^> "/m);
+    expect(body).toContain("<sup>37</sup>");
+  });
+
+  it("matches WEBP Psalms 23 poetry chapter number placement", () => {
+    // All poetry (4-space ESV indent) → first blockquote carries **23**.
+    const raw = `    [1] The LORD is my shepherd;
+    I shall not want.
+    [2] He makes me lie down in green pastures.`;
+    const body = formatPassageForMarkdown(raw, 23);
+    expect(body.startsWith("> **23** ")).toBe(true);
+    expect(body).toContain("<sup>1</sup>");
+    expect(body).toContain("<sup>2</sup>");
+  });
+
+  it("strips LBR chrome so PDF never sees headings or nav", () => {
+    const fileish = `---
+version: ESV
+book: Romans
+chapter: 8
+---
+
+**8** <sup>1</sup> There is therefore now no condemnation.
+
+---
+
+- [Previous](../Romans/Romans%207.md)
+- [Next](../Romans/Romans%209.md)
+`;
+    // Same order as readChapterPassage: frontmatter → after-HR → chrome → <sup>.
+    const fm = fileish.match(/^---\n[\s\S]*?\n---\n?/);
+    const body = fm ? fileish.slice(fm[0].length) : fileish;
+    const beforeHr = body.replace(/\n---\n[\s\S]*$/u, "");
+    const cleaned = stripMarkdownArtifacts(beforeHr)
+      .replace(/\*\*\d+\*\*\s*/g, "")
+      .replace(/<sup>\s*(\d+)\s*<\/sup>/gi, "[$1]");
+    expect(cleaned).not.toContain("Previous");
+    expect(cleaned).not.toContain("**8**");
+    expect(cleaned).toContain("[1] There is therefore");
+  });
+});

@@ -111,7 +111,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Write chapter Markdown")
       .setDesc(
-        "Cache full chapters as Bibles/ESV/{Book}/{Book} {n}.md (canonical book names from ESV). Capped ≤500 verses / half a book.",
+        "Cache full chapters as Local Bible Ref Markdown under Bibles/ESV/{Book}/{Book} {n}.md (<sup>n</sup> marks). Re-insert rewrites the file. Capped ≤500 verses / half a book.",
       )
       .addToggle((t) =>
         t.setValue(this.plugin.settings.writeVerseNotes).onChange(async (v) => {
@@ -159,7 +159,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). PDF is rebuilt locally from that text.",
+      text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). Re-insert rewrites chapter MD to Local Bible Ref format; PDF slides stay LATB and are rebuilt locally.",
     });
 
     containerEl.createEl("h3", { text: "PDF slide style" });

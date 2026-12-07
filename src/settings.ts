@@ -20,7 +20,7 @@ export interface ScriptureInsertSettings {
   /** Vault folder for one-page PDFs (no leading/trailing slash). */
   pdfFolder: string;
   /**
-   * Root for Disciple’s Journal–style chapter Markdown:
+   * Root for Local Bible Ref chapter Markdown:
    * `{folder}/{Book}/{Book} {chapter}.md` (default `Bibles/ESV`).
    */
   verseNotesFolder: string;

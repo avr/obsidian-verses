@@ -1,4 +1,4 @@
-import { toLatbVerseMarks } from "./verse-marks";
+import { toLocalBibleRefVerseMarks } from "./verse-marks";
 
 /**
  * Shared ESV passage normalization for PDF slides and chapter Markdown.
@@ -7,6 +7,10 @@ import { toLatbVerseMarks } from "./verse-marks";
  * poetry (default 4 per level, up to ~40 for “Declares…”). Drawing those
  * literally creates a huge left gutter; in Markdown, ≥4 spaces become a code
  * block. We keep structure, not raw space counts.
+ *
+ * Chapter Markdown follows Local Bible Ref / markdown-webp:
+ * `<sup>n</sup>`, poetry as `>`, optional bold chapter number.
+ * PDF slides stay LATB (separate pipeline; still uses `[n]` runs).
  */
 
 export interface FormattedLine {
@@ -107,18 +111,25 @@ function collapseExtraBlanks(lines: FormattedLine[]): FormattedLine[] {
 }
 
 /**
- * Chapter Markdown body: prose paragraphs + poetry as blockquotes
- * (avoids 4-space code fences and bogus first-line indents).
- * Verse markers use Unicode superscripts (LATB-like, no brackets).
+ * Local Bible Ref chapter body (markdown-webp style):
+ * - verse marks: `<sup>n</sup>`
+ * - poetry / OT quotes: `>` blockquotes
+ * - optional bold chapter number before first verse (`**8**`)
+ *
+ * Spec: https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format
+ * Examples: https://github.com/c4mpbellsoup/markdown-webp
  */
-export function formatPassageForMarkdown(raw: string): string {
+export function formatPassageForMarkdown(
+  raw: string,
+  chapter?: number,
+): string {
   const lines = linesForBiblical(raw);
   const out: string[] = [];
   let para: string[] = [];
 
   const flushPara = () => {
     if (para.length === 0) return;
-    out.push(toLatbVerseMarks(para.join(" ")));
+    out.push(toLocalBibleRefVerseMarks(para.join(" ")));
     para = [];
   };
 
@@ -130,13 +141,26 @@ export function formatPassageForMarkdown(raw: string): string {
     }
     if (line.indent > 0) {
       flushPara();
-      out.push(`> ${toLatbVerseMarks(line.text)}`);
+      out.push(`> ${toLocalBibleRefVerseMarks(line.text)}`);
       continue;
     }
     para.push(line.text);
   }
   flushPara();
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  let md = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (chapter != null && Number.isFinite(chapter) && chapter > 0) {
+    md = prependChapterNumber(md, chapter);
+  }
+  return md;
+}
+
+/** Insert `**N** ` before the first verse mark (prose or first blockquote line). */
+export function prependChapterNumber(md: string, chapter: number): string {
+  const tag = `**${chapter}** `;
+  if (md.startsWith("> ")) {
+    return `> ${tag}${md.slice(2)}`;
+  }
+  return tag + md;
 }
 
 /** True when biblical layout keeps multiple verses in one paragraph (not verse-per-line). */

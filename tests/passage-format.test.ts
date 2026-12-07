@@ -5,6 +5,7 @@ import {
   indentLevelFromLeadingSpaces,
   linesForBiblical,
   linesForVersePerLine,
+  prependChapterNumber,
 } from "../src/util/passage-format";
 
 const romans8Snippet = `[1] There is therefore now no condemnation for those who are in Christ Jesus. [2] For the law of the Spirit of life has set you free in Christ Jesus from the law of sin and death.
@@ -57,22 +58,31 @@ describe("biblical vs verse-per-line", () => {
   });
 });
 
-describe("formatPassageForMarkdown", () => {
-  it("uses blockquotes for poetry and no 4-space code fences", () => {
-    const md = formatPassageForMarkdown(romans8Snippet);
-    expect(md).toContain("> \"For your sake");
+describe("formatPassageForMarkdown (Local Bible Ref)", () => {
+  it("uses <sup>n</sup>, blockquotes for poetry, and bold chapter number", () => {
+    const md = formatPassageForMarkdown(romans8Snippet, 8);
+    expect(md.startsWith("**8** ")).toBe(true);
+    expect(md).toContain("<sup>1</sup> There is therefore");
+    expect(md).toContain("<sup>2</sup> For the law");
+    expect(md).toContain('> "For your sake');
     expect(md).not.toMatch(/^ {4}\S/m);
-    expect(md).toContain("¹ There is therefore");
-    expect(md).toContain("² For the law");
     expect(md).not.toContain("[1]");
+    expect(md).not.toContain("¹");
   });
 
   it("does not first-line-indent prose paragraphs with spaces", () => {
     const md = formatPassageForMarkdown(
       `  [9] You, however, are not in the flesh but in the Spirit.\n\n  [12] So then, brothers, we are debtors.`,
+      8,
     );
-    expect(md.startsWith("⁹")).toBe(true);
-    expect(md).not.toMatch(/^  \[/m);
+    expect(md).toMatch(/^\*\*8\*\* <sup>9<\/sup>/);
+    expect(md).not.toMatch(/^  </m);
     expect(md).not.toContain("[9]");
+  });
+
+  it("prepends chapter number inside first poetry blockquote", () => {
+    expect(prependChapterNumber("> <sup>1</sup> The LORD", 23)).toBe(
+      "> **23** <sup>1</sup> The LORD",
+    );
   });
 });
