@@ -113,10 +113,15 @@ export function paginateLines(
   linesPerPage: number,
 ): WrappedLine[][] {
   const per = Math.max(1, linesPerPage);
-  if (lines.length === 0) return [[{ text: "", indentPx: 0 }]];
+  const empty: WrappedLine = {
+    text: "",
+    runs: [{ kind: "text", text: "" }],
+    indentPx: 0,
+  };
+  if (lines.length === 0) return [[empty]];
   const pages: WrappedLine[][] = [];
   for (let i = 0; i < lines.length; i += per) {
     pages.push(lines.slice(i, i + per));
   }
-  return pages.length ? pages : [[{ text: "", indentPx: 0 }]];
+  return pages.length ? pages : [[empty]];
 }

@@ -77,16 +77,17 @@ export async function readChapterPassage(
     .replace(/^#\s+.+\n+/u, "")
     .trim();
   if (!withoutFooter) return null;
-  // Reverse MD poetry blockquotes so PDF layout sees indent levels again.
+  // Reverse MD poetry blockquotes + Unicode superscripts → `[n]` for PDF.
   const passage = withoutFooter
     .split("\n")
-    .map((line) =>
-      line.startsWith("> ")
+    .map((line) => {
+      const body = line.startsWith("> ")
         ? `    ${line.slice(2)}`
         : line.startsWith(">")
           ? `    ${line.slice(1).trimStart()}`
-          : line,
-    )
+          : line;
+      return restoreBracketVerses(body);
+    })
     .join("\n");
   const canonical =
     (m ? pick(m[1] ?? "", "canonical") : undefined) ?? parsed.chapterTitle;
@@ -183,4 +184,25 @@ async function ensureFolder(app: App, folder: string): Promise<void> {
 
 function escapeYaml(s: string): string {
   return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+const SUPER_TO_DIGIT: Record<string, string> = {
+  "⁰": "0",
+  "¹": "1",
+  "²": "2",
+  "³": "3",
+  "⁴": "4",
+  "⁵": "5",
+  "⁶": "6",
+  "⁷": "7",
+  "⁸": "8",
+  "⁹": "9",
+};
+
+/** Turn Unicode superscript verse runs back into `[n]` for the PDF pipeline. */
+function restoreBracketVerses(text: string): string {
+  return text.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (run) => {
+    const digits = [...run].map((ch) => SUPER_TO_DIGIT[ch] ?? "").join("");
+    return digits ? `[${digits}]` : run;
+  });
 }

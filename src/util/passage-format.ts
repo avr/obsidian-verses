@@ -1,3 +1,5 @@
+import { toLatbVerseMarks } from "./verse-marks";
+
 /**
  * Shared ESV passage normalization for PDF slides and chapter Markdown.
  *
@@ -107,6 +109,7 @@ function collapseExtraBlanks(lines: FormattedLine[]): FormattedLine[] {
 /**
  * Chapter Markdown body: prose paragraphs + poetry as blockquotes
  * (avoids 4-space code fences and bogus first-line indents).
+ * Verse markers use Unicode superscripts (LATB-like, no brackets).
  */
 export function formatPassageForMarkdown(raw: string): string {
   const lines = linesForBiblical(raw);
@@ -115,7 +118,7 @@ export function formatPassageForMarkdown(raw: string): string {
 
   const flushPara = () => {
     if (para.length === 0) return;
-    out.push(para.join(" "));
+    out.push(toLatbVerseMarks(para.join(" ")));
     para = [];
   };
 
@@ -127,7 +130,7 @@ export function formatPassageForMarkdown(raw: string): string {
     }
     if (line.indent > 0) {
       flushPara();
-      out.push(`> ${line.text}`);
+      out.push(`> ${toLatbVerseMarks(line.text)}`);
       continue;
     }
     para.push(line.text);

@@ -66,9 +66,11 @@ describe("planSlideFit", () => {
     });
     expect(plan.fitted).toBe(true);
     expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
-    const joined = plan.lines.map((l) => l.text).join("\n");
-    expect(joined).toContain("[14]");
-    expect(joined).toContain("[1]");
+    const verseNums = plan.lines.flatMap((l) =>
+      l.runs.filter((r) => r.kind === "verse").map((r) => (r.kind === "verse" ? r.n : 0)),
+    );
+    expect(verseNums).toContain(14);
+    expect(verseNums).toContain(1);
     if (plan.pageCount === 1) {
       expect(plan.bodySize).toBeLessThanOrEqual(18);
     } else {
@@ -76,7 +78,10 @@ describe("planSlideFit", () => {
       expect(plan.pageCount).toBeGreaterThan(1);
       const pages = paginateLines(plan.lines, plan.linesPerPage);
       expect(pages.length).toBe(plan.pageCount);
-      expect(pages.flat().map((l) => l.text).join("\n")).toContain("[14]");
+      const pagedVerses = pages.flat().flatMap((l) =>
+        l.runs.filter((r) => r.kind === "verse").map((r) => (r.kind === "verse" ? r.n : 0)),
+      );
+      expect(pagedVerses).toContain(14);
     }
   });
 
@@ -99,11 +104,11 @@ describe("planSlideFit", () => {
       bodyFont: fakeFont(0.4),
       geo: GEO,
     });
-    const bMarkers = biblical.lines.filter((l) => /\[\d+\]/.test(l.text));
-    const vMarkers = vpl.lines.filter((l) => /\[\d+\]/.test(l.text));
+    const verseLines = (plan: typeof biblical) =>
+      plan.lines.filter((l) => l.runs.some((r) => r.kind === "verse")).length;
     // Verse-per-line should have more separate marker lines than biblical.
-    expect(vMarkers.length).toBeGreaterThanOrEqual(3);
-    expect(bMarkers.length).toBeLessThan(vMarkers.length);
+    expect(verseLines(vpl)).toBeGreaterThanOrEqual(3);
+    expect(verseLines(biblical)).toBeLessThan(verseLines(vpl));
   });
 
   it("respects autoFit off (fixed default size)", () => {

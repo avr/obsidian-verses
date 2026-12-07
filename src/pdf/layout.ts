@@ -1,15 +1,20 @@
 import type { SlideBodyLayout } from "./style";
+import { linesForLayout, type FormattedLine } from "../util/passage-format";
 import {
-  linesForLayout,
-  type FormattedLine,
-} from "../util/passage-format";
+  parseRuns,
+  VERSE_GAP_RATIO,
+  VERSE_SIZE_RATIO,
+  type TextRun,
+} from "../util/verse-marks";
 
 export type PdfFont = {
   widthOfTextAtSize: (t: string, s: number) => number;
 };
 
 export interface WrappedLine {
+  /** Plain fallback (joined run text without brackets for tests). */
   text: string;
+  runs: TextRun[];
   /** Extra left offset in PDF points for poetry / quotes. */
   indentPx: number;
 }
@@ -17,9 +22,131 @@ export interface WrappedLine {
 /** Points of left inset per poetry indent level (modest — not raw ESV spaces). */
 export const INDENT_PX_PER_LEVEL = 18;
 
+function runWidth(run: TextRun, font: PdfFont, bodySize: number): number {
+  if (run.kind === "verse") {
+    const vs = bodySize * VERSE_SIZE_RATIO;
+    return (
+      font.widthOfTextAtSize(String(run.n), vs) + bodySize * VERSE_GAP_RATIO
+    );
+  }
+  return font.widthOfTextAtSize(run.text, bodySize);
+}
+
+function runsWidth(runs: TextRun[], font: PdfFont, bodySize: number): number {
+  return runs.reduce((sum, r) => sum + runWidth(r, font, bodySize), 0);
+}
+
+function runsToPlain(runs: TextRun[]): string {
+  return runs
+    .map((r) => (r.kind === "verse" ? String(r.n) : r.text))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Wrap a single logical line (already layout-prepared) into PDF lines,
+ * measuring verse numbers at superscript size so wrap matches draw.
+ */
+export function wrapRuns(
+  text: string,
+  font: PdfFont,
+  bodySize: number,
+  maxWidth: number,
+  indentPx: number,
+): WrappedLine[] {
+  const source = parseRuns(text);
+  if (source.length === 1 && source[0]!.kind === "text" && source[0]!.text === "") {
+    return [{ text: "", runs: [{ kind: "text", text: "" }], indentPx }];
+  }
+
+  // Expand text runs into words while keeping verse runs atomic.
+  type Atom =
+    | { kind: "verse"; n: number }
+    | { kind: "word"; text: string }
+    | { kind: "space" };
+
+  const atoms: Atom[] = [];
+  for (const run of source) {
+    if (run.kind === "verse") {
+      atoms.push({ kind: "verse", n: run.n });
+      continue;
+    }
+    const parts = run.text.split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) atoms.push({ kind: "space" });
+      else atoms.push({ kind: "word", text: part });
+    }
+  }
+
+  const lines: TextRun[][] = [[]];
+  const push = (run: TextRun) => {
+    lines[lines.length - 1]!.push(run);
+  };
+  const widthSoFar = () => runsWidth(lines[lines.length - 1]!, font, bodySize);
+
+  for (const atom of atoms) {
+    if (atom.kind === "space") {
+      const cur = lines[lines.length - 1]!;
+      if (cur.length === 0) continue;
+      const last = cur[cur.length - 1]!;
+      if (last.kind === "text") {
+        if (!last.text.endsWith(" ")) last.text += " ";
+      } else {
+        push({ kind: "text", text: " " });
+      }
+      continue;
+    }
+
+    const nextRun: TextRun =
+      atom.kind === "verse"
+        ? { kind: "verse", n: atom.n }
+        : { kind: "text", text: atom.text };
+    const nextW = runWidth(nextRun, font, bodySize);
+    const curW = widthSoFar();
+    // Leading space width if we'd add a word after existing content
+    const needBreak = curW > 0 && curW + nextW > maxWidth;
+
+    if (needBreak) {
+      // Trim trailing space on previous line
+      const prev = lines[lines.length - 1]!;
+      const last = prev[prev.length - 1];
+      if (last?.kind === "text") last.text = last.text.replace(/\s+$/, "");
+      if (last?.kind === "text" && last.text === "") prev.pop();
+      lines.push([]);
+    }
+
+    if (nextRun.kind === "text") {
+      const cur = lines[lines.length - 1]!;
+      const last = cur[cur.length - 1];
+      if (last?.kind === "text") last.text += nextRun.text;
+      else push(nextRun);
+    } else {
+      push(nextRun);
+    }
+  }
+
+  // Clean trailing spaces
+  for (const line of lines) {
+    const last = line[line.length - 1];
+    if (last?.kind === "text") last.text = last.text.replace(/\s+$/, "");
+    if (last?.kind === "text" && last.text === "") line.pop();
+  }
+
+  return lines
+    .filter((line) => line.length > 0)
+    .map((runs) => ({
+      text: runsToPlain(runs),
+      runs,
+      indentPx,
+    }));
+}
+
 /**
  * Prepare + wrap passage for PDF. Biblical keeps ESV paragraph/poetry
  * structure; verse-per-line forces one verse start per block.
+ * Verse markers stay as runs for LATB superscript drawing.
  */
 export function wrapPassageForPdf(
   passage: string,
@@ -32,20 +159,17 @@ export function wrapPassageForPdf(
   const out: WrappedLine[] = [];
   for (const line of prepared) {
     if (line.text === "") {
-      out.push({ text: "", indentPx: 0 });
+      out.push({ text: "", runs: [{ kind: "text", text: "" }], indentPx: 0 });
       continue;
     }
     const indentPx = line.indent * INDENT_PX_PER_LEVEL;
     const width = Math.max(40, maxWidth - indentPx);
-    const wrapped = wrapText(line.text, font, size, width);
-    for (const w of wrapped) {
-      out.push({ text: w, indentPx });
-    }
+    out.push(...wrapRuns(line.text, font, size, width, indentPx));
   }
   return out;
 }
 
-/** @deprecated Prefer wrapPassageForPdf; kept for footer wrapping. */
+/** Footer / chrome wrapping (plain text, no verse runs). */
 export function wrapText(
   text: string,
   font: PdfFont,

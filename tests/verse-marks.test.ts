@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { wrapPassageForPdf } from "../src/pdf/layout";
+import { DEFAULT_SLIDE_STYLE } from "../src/pdf/style";
+import { formatPassageForMarkdown } from "../src/util/passage-format";
+import {
+  lighterInk,
+  parseRuns,
+  toLatbVerseMarks,
+  unicodeSuperscript,
+} from "../src/util/verse-marks";
+
+describe("LATB verse marks", () => {
+  it("parses bracket markers into verse runs", () => {
+    const runs = parseRuns("[1] Hello [2] world");
+    expect(runs).toEqual([
+      { kind: "verse", n: 1 },
+      { kind: "text", text: " Hello " },
+      { kind: "verse", n: 2 },
+      { kind: "text", text: " world" },
+    ]);
+  });
+
+  it("makes unicode superscripts without brackets", () => {
+    expect(unicodeSuperscript(19)).toBe("¹⁹");
+    expect(toLatbVerseMarks("[19] Let no one")).toBe("¹⁹ Let no one");
+    expect(toLatbVerseMarks("[1] A [12] B")).toBe("¹ A ¹² B");
+  });
+
+  it("lightens ink toward white", () => {
+    const lit = lighterInk({ r: 0, g: 0, b: 0 }, 0.5);
+    expect(lit.r).toBeCloseTo(0.5);
+    expect(lit.g).toBeCloseTo(0.5);
+  });
+});
+
+describe("PDF wrap keeps verse runs", () => {
+  it("emits verse runs for biblical wrapping", () => {
+    const font = {
+      widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
+    };
+    const lines = wrapPassageForPdf(
+      "[1] There is therefore now no condemnation. [2] For the law of the Spirit.",
+      "biblical",
+      font,
+      14,
+      400,
+    );
+    const verses = lines.flatMap((l) =>
+      l.runs.filter((r) => r.kind === "verse"),
+    );
+    expect(verses.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([1, 2]);
+    expect(lines.every((l) => !l.runs.some((r) => r.kind === "text" && r.text.includes("[")))).toBe(
+      true,
+    );
+    void DEFAULT_SLIDE_STYLE;
+  });
+});
+
+describe("markdown LATB marks", () => {
+  it("uses superscripts in formatted chapter body", () => {
+    const md = formatPassageForMarkdown(
+      "[1] First verse. [2] Second verse.\n    \"Quoted line\"",
+    );
+    expect(md).toContain("¹");
+    expect(md).toContain("²");
+    expect(md).not.toContain("[1]");
+    expect(md).toContain("> ");
+  });
+});

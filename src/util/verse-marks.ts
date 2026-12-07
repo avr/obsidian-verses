@@ -1,0 +1,70 @@
+/** LATB-style verse markers: no brackets, superscript look. */
+
+const SUPER: Record<string, string> = {
+  "0": "⁰",
+  "1": "¹",
+  "2": "²",
+  "3": "³",
+  "4": "⁴",
+  "5": "⁵",
+  "6": "⁶",
+  "7": "⁷",
+  "8": "⁸",
+  "9": "⁹",
+};
+
+export type TextRun =
+  | { kind: "text"; text: string }
+  | { kind: "verse"; n: number };
+
+/** Split a line into body text and verse-number runs (`[12]` → verse 12). */
+export function parseRuns(text: string): TextRun[] {
+  const re = /\[(\d+)\]/g;
+  const out: TextRun[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) {
+      out.push({ kind: "text", text: text.slice(last, m.index) });
+    }
+    out.push({ kind: "verse", n: Number(m[1]) });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
+  return out.length ? out : [{ kind: "text", text }];
+}
+
+/** Unicode superscript digits for Markdown / plain display. */
+export function unicodeSuperscript(n: number): string {
+  return String(n)
+    .split("")
+    .map((d) => SUPER[d] ?? d)
+    .join("");
+}
+
+/** Replace `[n]` with Unicode superscripts (LATB-like in MD preview). */
+export function toLatbVerseMarks(text: string): string {
+  return text.replace(/\[(\d+)\]/g, (_m, digits: string) =>
+    unicodeSuperscript(Number(digits)),
+  );
+}
+
+/** Verse glyph size relative to body (LATB ~ half / slightly larger). */
+export const VERSE_SIZE_RATIO = 0.58;
+/** Raise verse baseline as a fraction of body size. */
+export const VERSE_LIFT_RATIO = 0.42;
+/** Gap after a verse number before body text. */
+export const VERSE_GAP_RATIO = 0.12;
+
+/** Blend ink toward white for a lighter verse mark. */
+export function lighterInk(
+  ink: { r: number; g: number; b: number },
+  amount = 0.42,
+): { r: number; g: number; b: number } {
+  const a = Math.min(1, Math.max(0, amount));
+  return {
+    r: ink.r + (1 - ink.r) * a,
+    g: ink.g + (1 - ink.g) * a,
+    b: ink.b + (1 - ink.b) * a,
+  };
+}

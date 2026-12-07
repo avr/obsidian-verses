@@ -62,15 +62,17 @@ describe("formatPassageForMarkdown", () => {
     const md = formatPassageForMarkdown(romans8Snippet);
     expect(md).toContain("> \"For your sake");
     expect(md).not.toMatch(/^ {4}\S/m);
-    expect(md).toContain("[1] There is therefore");
-    expect(md).toContain("[2] For the law");
+    expect(md).toContain("¹ There is therefore");
+    expect(md).toContain("² For the law");
+    expect(md).not.toContain("[1]");
   });
 
   it("does not first-line-indent prose paragraphs with spaces", () => {
     const md = formatPassageForMarkdown(
       `  [9] You, however, are not in the flesh but in the Spirit.\n\n  [12] So then, brothers, we are debtors.`,
     );
-    expect(md.startsWith("[9]")).toBe(true);
+    expect(md.startsWith("⁹")).toBe(true);
     expect(md).not.toMatch(/^  \[/m);
+    expect(md).not.toContain("[9]");
   });
 });

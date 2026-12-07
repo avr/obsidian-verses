@@ -1,7 +1,14 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { ESV_ATTRIBUTION } from "../util/attribution";
+import {
+  lighterInk,
+  VERSE_GAP_RATIO,
+  VERSE_LIFT_RATIO,
+  VERSE_SIZE_RATIO,
+  type TextRun,
+} from "../util/verse-marks";
 import { paginateLines, planSlideFit, type FitPageGeometry } from "./fit";
-import { sanitizePdfText, wrapText } from "./layout";
+import { sanitizePdfText, wrapText, type WrappedLine } from "./layout";
 import {
   DEFAULT_SLIDE_STYLE,
   FIXED_TITLE_SIZE,
@@ -122,15 +129,21 @@ export async function buildVerseSlidePdfDetailed(
     let y = bodyTop;
     const bodyBottom = MARGIN_BOTTOM + FOOTER_RESERVE;
 
+    const verseInk = lighterInk(ink, 0.45);
+    const verseRgb = rgb(verseInk.r, verseInk.g, verseInk.b);
+
     for (const line of pages[pageIndex]!) {
       if (y - lineHeight < bodyBottom) break;
-      if (line.text !== "") {
-        page.drawText(line.text, {
+      if (line.text !== "" || (line.runs?.length ?? 0) > 0) {
+        drawBodyLine({
+          page,
+          line,
           x: MARGIN_X + line.indentPx,
-          y: y - plan.bodySize,
-          size: plan.bodySize,
-          font: bodyFont,
-          color: inkRgb,
+          baseline: y - plan.bodySize,
+          bodySize: plan.bodySize,
+          bodyFont,
+          inkRgb,
+          verseRgb,
         });
       }
       y -= lineHeight;
@@ -145,6 +158,51 @@ export async function buildVerseSlidePdfDetailed(
     titleSize,
     fitted: plan.fitted,
   };
+}
+
+/** Draw one wrapped line with LATB superscript verse numbers (no brackets). */
+function drawBodyLine(opts: {
+  page: PDFPage;
+  line: WrappedLine;
+  x: number;
+  baseline: number;
+  bodySize: number;
+  bodyFont: PDFFont;
+  inkRgb: ReturnType<typeof rgb>;
+  verseRgb: ReturnType<typeof rgb>;
+}): void {
+  const runs: TextRun[] =
+    opts.line.runs?.length
+      ? opts.line.runs
+      : [{ kind: "text", text: opts.line.text }];
+  let x = opts.x;
+  const verseSize = opts.bodySize * VERSE_SIZE_RATIO;
+  const verseLift = opts.bodySize * VERSE_LIFT_RATIO;
+  const verseGap = opts.bodySize * VERSE_GAP_RATIO;
+
+  for (const run of runs) {
+    if (run.kind === "verse") {
+      const label = String(run.n);
+      opts.page.drawText(label, {
+        x,
+        y: opts.baseline + verseLift,
+        size: verseSize,
+        font: opts.bodyFont,
+        color: opts.verseRgb,
+      });
+      x += opts.bodyFont.widthOfTextAtSize(label, verseSize) + verseGap;
+      continue;
+    }
+    if (!run.text) continue;
+    opts.page.drawText(run.text, {
+      x,
+      y: opts.baseline,
+      size: opts.bodySize,
+      font: opts.bodyFont,
+      color: opts.inkRgb,
+    });
+    x += opts.bodyFont.widthOfTextAtSize(run.text, opts.bodySize);
+  }
 }
 
 function drawPageChrome(opts: {
