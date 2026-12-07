@@ -1,7 +1,14 @@
+import { parseEsvHtmlCrossrefs, type EsvCrossref } from "./crossrefs";
+import { splitEsvFootnotes, type EsvFootnote } from "./footnotes";
+
 export interface EsvPassage {
   query: string;
   canonical: string;
+  /** Passage body without the Footnotes section; may still contain `(n)` markers. */
   passage: string;
+  footnotes: EsvFootnote[];
+  /** From HTML endpoint when available; empty if omitted. */
+  crossrefs: EsvCrossref[];
   fetchedAt: number;
 }
 
@@ -9,9 +16,12 @@ export interface EsvFetchOptions {
   apiKey: string;
   query: string;
   fetchImpl?: typeof fetch;
+  /** When false, skip the HTML crossref request (tests / offline). Default true. */
+  fetchCrossrefs?: boolean;
 }
 
-const ESV_ENDPOINT = "https://api.esv.org/v3/passage/text/";
+const ESV_TEXT = "https://api.esv.org/v3/passage/text/";
+const ESV_HTML = "https://api.esv.org/v3/passage/html/";
 
 export class EsvApiError extends Error {
   constructor(
@@ -28,22 +38,21 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
   const q = opts.query.trim();
   if (!q) throw new EsvApiError("Reference is empty.");
 
-  const url = new URL(ESV_ENDPOINT);
+  const url = new URL(ESV_TEXT);
   url.searchParams.set("q", q);
   url.searchParams.set("include-passage-references", "false");
   url.searchParams.set("include-verse-numbers", "true");
   url.searchParams.set("include-first-verse-numbers", "true");
-  url.searchParams.set("include-footnotes", "false");
-  url.searchParams.set("include-footnote-body", "false");
+  // Footnotes → markdown-webp `[^ref_n]` (text endpoint; no crossrefs here).
+  url.searchParams.set("include-footnotes", "true");
+  url.searchParams.set("include-footnote-body", "true");
   url.searchParams.set("include-headings", "false");
   url.searchParams.set("include-short-copyright", "false");
   url.searchParams.set("include-copyright", "false");
   url.searchParams.set("include-selahs", "true");
   url.searchParams.set("indent-using", "space");
-  // No paragraph first-line indent (was causing MD/PDF “huge gutter”).
   url.searchParams.set("indent-paragraphs", "0");
   url.searchParams.set("indent-poetry", "true");
-  // Modest poetry indent; we still cap levels when rendering.
   url.searchParams.set("indent-poetry-lines", "4");
   url.searchParams.set("indent-declares", "8");
   url.searchParams.set("indent-psalm-doxology", "8");
@@ -76,9 +85,9 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
     throw new EsvApiError("ESV API returned non-JSON.", res.status, text.slice(0, 200));
   }
 
-  const passage = data.passages?.[0]?.replace(/\s+$/u, "") ?? "";
+  const rawPassage = data.passages?.[0]?.replace(/\s+$/u, "") ?? "";
   const canonical = (data.canonical ?? q).trim();
-  if (!passage) {
+  if (!rawPassage) {
     throw new EsvApiError(
       data.detail ?? `No passage returned for “${q}”. Check the reference.`,
       res.status,
@@ -86,10 +95,63 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
     );
   }
 
+  const { body, footnotes } = splitEsvFootnotes(rawPassage.trim());
+
+  let crossrefs: EsvCrossref[] = [];
+  if (opts.fetchCrossrefs !== false) {
+    crossrefs = await fetchCrossrefsQuietly({
+      apiKey: opts.apiKey,
+      query: q,
+      fetchImpl,
+    });
+  }
+
   return {
     query: q,
     canonical,
-    passage: passage.trim(),
+    passage: body,
+    footnotes,
+    crossrefs,
     fetchedAt: Date.now(),
   };
+}
+
+/** Best-effort HTML crossrefs; never fails the text fetch. */
+async function fetchCrossrefsQuietly(opts: {
+  apiKey: string;
+  query: string;
+  fetchImpl: typeof fetch;
+}): Promise<EsvCrossref[]> {
+  try {
+    const url = new URL(ESV_HTML);
+    url.searchParams.set("q", opts.query);
+    url.searchParams.set("include-passage-references", "false");
+    url.searchParams.set("include-verse-numbers", "true");
+    url.searchParams.set("include-first-verse-numbers", "true");
+    url.searchParams.set("include-footnotes", "false");
+    url.searchParams.set("include-footnote-body", "false");
+    url.searchParams.set("include-headings", "false");
+    url.searchParams.set("include-short-copyright", "false");
+    url.searchParams.set("include-copyright", "false");
+    url.searchParams.set("include-audio-link", "false");
+    url.searchParams.set("include-crossrefs", "true");
+    url.searchParams.set("include-chapter-numbers", "false");
+    url.searchParams.set("include-book-titles", "false");
+    url.searchParams.set("include-subheadings", "false");
+
+    const res = await opts.fetchImpl(url.toString(), {
+      method: "GET",
+      headers: {
+        Authorization: `Token ${opts.apiKey.trim()}`,
+        Accept: "application/json",
+      },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { passages?: string[] };
+    const html = data.passages?.[0] ?? "";
+    if (!html) return [];
+    return parseEsvHtmlCrossrefs(html);
+  } catch {
+    return [];
+  }
 }

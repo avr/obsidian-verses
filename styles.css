@@ -43,3 +43,58 @@
   font-size: 0.85em;
   opacity: 0.85;
 }
+
+/*
+ * Local Bible Ref / markdown-webp Reading view
+ * (verse <sup>, poetry blockquotes, footnote refs).
+ * Scoped lightly so other notes stay untouched except shared MD elements
+ * inside Bible chapter notes under Bibles/.
+ */
+.markdown-preview-view sup,
+.markdown-rendered sup {
+  font-size: 0.7em;
+  line-height: 0;
+  vertical-align: super;
+  font-weight: 600;
+  opacity: 0.85;
+  padding-inline: 0.05em;
+}
+
+.markdown-preview-view blockquote,
+.markdown-rendered blockquote {
+  border-left: 2px solid var(--text-muted);
+  margin-inline: 0.25em 0;
+  padding-inline: 0.9em;
+  color: var(--text-normal);
+  font-style: normal;
+}
+
+.markdown-preview-view blockquote p,
+.markdown-rendered blockquote p {
+  margin-block: 0.15em;
+}
+
+.markdown-preview-view blockquote + blockquote,
+.markdown-rendered blockquote + blockquote {
+  margin-top: -0.35em;
+}
+
+.markdown-preview-view .footnote-ref,
+.markdown-rendered .footnote-ref {
+  font-size: 0.75em;
+  vertical-align: super;
+}
+
+.markdown-preview-view section.footnotes,
+.markdown-rendered section.footnotes {
+  margin-top: 1.5em;
+  padding-top: 0.75em;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 0.9em;
+  opacity: 0.92;
+}
+
+.markdown-preview-view section.footnotes ol,
+.markdown-rendered section.footnotes ol {
+  padding-left: 1.4em;
+}

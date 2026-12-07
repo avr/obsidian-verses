@@ -2,14 +2,19 @@ import { normalizePath, type App, TFile } from "obsidian";
 import type { CachedVerseNote } from "./governor";
 import { planCacheInsert } from "./governor";
 import { ESV_ATTRIBUTION } from "../util/attribution";
+import { adjacentChapter } from "../util/books";
 import {
   chapterFilePath,
   type ParsedReference,
 } from "../util/reference";
-import { formatPassageForMarkdown } from "../util/passage-format";
+import {
+  formatPassageForMarkdown,
+  peelFootnoteDefs,
+} from "../util/passage-format";
 import { stripMarkdownArtifacts } from "../util/strip-md";
 import { estimateVerseCount } from "../util/verse-count";
 import type { EsvPassage } from "../esv/client";
+import { stripFootnotesForPdf } from "../esv/footnotes";
 
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 
@@ -33,7 +38,6 @@ async function readVerseMeta(app: App, file: TFile): Promise<CachedVerseNote | n
   const m = text.match(FRONTMATTER_RE);
   if (!m) return null;
   const fm = m[1] ?? "";
-  // Local Bible Ref uses `version: ESV`; older notes used `translation: ESV`.
   if (!/(?:^|\n)(?:version|translation):\s*ESV\b/i.test(fm)) return null;
   const book =
     pick(fm, "book") ??
@@ -74,13 +78,13 @@ export async function readChapterPassage(
   const text = await app.vault.read(file);
   const m = text.match(FRONTMATTER_RE);
   const body = m ? text.slice(m[0].length) : text;
-  // Local Bible Ref: ignore everything after the first horizontal rule (nav / footnotes / attribution).
+  // LBR / WEBP: ignore after first HR (nav / footnotes / attribution).
   const beforeHr = body.replace(/\n---\n[\s\S]*$/u, "");
   const withoutChrome = stripMarkdownArtifacts(beforeHr)
-    .replace(/\*\*\d+\*\*\s*/g, "") // bold chapter numbers (**8**)
+    .replace(/\*\*\d+\*\*\s*/g, "")
+    .replace(/\[\^ref_\d+\]/g, "")
     .trim();
   if (!withoutChrome) return null;
-  // Reverse MD poetry blockquotes + <sup>n</sup> / legacy Unicode → `[n]` for PDF.
   const passage = withoutChrome
     .split("\n")
     .map((line) => {
@@ -92,7 +96,9 @@ export async function readChapterPassage(
       return restoreBracketVerses(row);
     })
     .join("\n");
-  const cleaned = stripMarkdownArtifacts(passage).replace(/\*\*\d+\*\*\s*/g, "").trim();
+  const cleaned = stripFootnotesForPdf(
+    stripMarkdownArtifacts(passage).replace(/\*\*\d+\*\*\s*/g, "").trim(),
+  );
   if (!cleaned) return null;
   const book = (m ? pick(m[1] ?? "", "book") : undefined) ?? parsed.book;
   const chapter =
@@ -102,9 +108,7 @@ export async function readChapterPassage(
 }
 
 /**
- * Write Local Bible Ref–compatible chapter file:
- * `{folder}/{Book}/{Book} {chapter}.md` e.g. `Bibles/ESV/Galatians/Galatians 2.md`.
- * `parsed.book` must already be the ESV canonical English name.
+ * Write Local Bible Ref / markdown-webp chapter file.
  * Re-insert always rewrites the body to the current format.
  */
 export async function writeCappedChapterNote(
@@ -120,7 +124,6 @@ export async function writeCappedChapterNote(
 
   const existingFile = app.vault.getAbstractFileByPath(path);
   if (existingFile instanceof TFile) {
-    // Always rewrite so Local Bible Ref / layout fixes apply on re-insert.
     await app.vault.modify(existingFile, body);
     return { path, evicted: [], reused: true };
   }
@@ -148,30 +151,60 @@ export async function writeCappedChapterNote(
 }
 
 /**
- * Local Bible Ref frontmatter + body (see markdown-webp examples).
- * Extra keys (`fetched`, `verse_count`, `source`) are ignored by LBR and used for our cache governor.
+ * markdown-webp shape:
+ * frontmatter → body → --- → Previous/Next → [^ref_n] defs → attribution
  */
 function chapterNoteBody(
   parsed: ParsedReference,
   chapter: EsvPassage,
   verseCount: number,
 ): string {
-  const formatted = formatPassageForMarkdown(chapter.passage, parsed.chapter);
-  return `---
-version: ESV
-book: ${yamlScalar(parsed.book)}
-chapter: ${parsed.chapter}
-source: api.esv.org
-fetched: ${new Date(chapter.fetchedAt).toISOString()}
-verse_count: ${verseCount}
----
+  const formatted = formatPassageForMarkdown(chapter.passage, {
+    chapter: parsed.chapter,
+    footnotes: chapter.footnotes ?? [],
+    crossrefs: chapter.crossrefs ?? [],
+  });
+  const { body, definitions } = peelFootnoteDefs(formatted);
+  const nav = navLinks(parsed.book, parsed.chapter);
 
-${formatted}
+  const parts = [
+    `---`,
+    `version: ESV`,
+    `book: ${yamlScalar(parsed.book)}`,
+    `chapter: ${parsed.chapter}`,
+    `source: api.esv.org`,
+    `fetched: ${new Date(chapter.fetchedAt).toISOString()}`,
+    `verse_count: ${verseCount}`,
+    `---`,
+    ``,
+    body,
+    ``,
+    `---`,
+    ``,
+  ];
+  if (nav) {
+    parts.push(nav, ``);
+  }
+  if (definitions) {
+    parts.push(definitions, ``);
+  }
+  parts.push(ESV_ATTRIBUTION, ``);
+  return parts.join("\n");
+}
 
----
-
-${ESV_ATTRIBUTION}
-`;
+function navLinks(book: string, chapter: number): string {
+  const prev = adjacentChapter(book, chapter, -1);
+  const next = adjacentChapter(book, chapter, 1);
+  const lines: string[] = [];
+  if (prev) {
+    const file = `${prev.book} ${prev.chapter}.md`.replace(/ /g, "%20");
+    lines.push(`- [Previous](../${prev.book}/${file})`);
+  }
+  if (next) {
+    const file = `${next.book} ${next.chapter}.md`.replace(/ /g, "%20");
+    lines.push(`- [Next](../${next.book}/${file})`);
+  }
+  return lines.join("\n");
 }
 
 async function ensureFolder(app: App, folder: string): Promise<void> {
@@ -186,7 +219,6 @@ async function ensureFolder(app: App, folder: string): Promise<void> {
   }
 }
 
-/** Quote only when YAML needs it (spaces, special chars). */
 function yamlScalar(s: string): string {
   if (/^[\w.-]+$/u.test(s)) return s;
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -205,10 +237,6 @@ const SUPER_TO_DIGIT: Record<string, string> = {
   "⁹": "9",
 };
 
-/**
- * Turn Local Bible Ref `<sup>n</sup>` and legacy Unicode superscripts
- * back into `[n]` for the PDF pipeline.
- */
 function restoreBracketVerses(text: string): string {
   return text
     .replace(/<sup>\s*(\d+)\s*<\/sup>/gi, "[$1]")

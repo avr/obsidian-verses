@@ -23,7 +23,7 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. Build the **LATB PDF** (cited range; CPL auto-fit; separate from MD). Write/refresh the chapter file in **Local Bible Ref** format (`version`/`book`/`chapter` frontmatter, `<sup>n</sup>`, poetry `>`). Re-insert always rewrites chapter MD.
+5. Build the **LATB PDF** (cited range; CPL auto-fit; separate from MD). Write/refresh the chapter file in **markdown-webp / Local Bible Ref** format (`<sup>n</sup>`, poetry `>`, `[^ref_n]` footnotes when ESV returns them, HTML crossrefs when available, Previous/Next). Re-insert always rewrites chapter MD. Plugin `styles.css` styles poetry/sup/footnotes in Reading view.
 6. Open PDF; notice shows ms + source and page count when &gt;1.
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs. Compatible with [Local Bible Ref](https://github.com/c4mpbellsoup/local-bible-ref) / Disciple’s Journal paths (`Bibles/ESV/…`).

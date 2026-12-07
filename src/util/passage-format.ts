@@ -1,37 +1,35 @@
+import type { EsvCrossref } from "../esv/crossrefs";
+import { applyCrossrefsToMarkdown } from "../esv/crossrefs";
+import type { EsvFootnote } from "../esv/footnotes";
+import {
+  formatFootnoteDefinitions,
+  toLocalBibleRefFootnoteMarks,
+} from "../esv/footnotes";
 import { toLocalBibleRefVerseMarks } from "./verse-marks";
 
 /**
  * Shared ESV passage normalization for PDF slides and chapter Markdown.
  *
- * ESV text API uses leading spaces for paragraph first-lines (default 2) and
- * poetry (default 4 per level, up to ~40 for “Declares…”). Drawing those
- * literally creates a huge left gutter; in Markdown, ≥4 spaces become a code
- * block. We keep structure, not raw space counts.
- *
- * Chapter Markdown follows Local Bible Ref / markdown-webp:
- * `<sup>n</sup>`, poetry as `>`, optional bold chapter number.
+ * Chapter Markdown follows Local Bible Ref / markdown-webp
+ * (Romans 8 + Psalms 18 raw samples):
+ * - `<sup>n</sup>` verse marks
+ * - poetry as continuous `>` lines (Psalms 18)
+ * - `[^ref_n]` for ESV footnotes / crossrefs when present
  * PDF slides stay LATB (separate pipeline; still uses `[n]` runs).
  */
 
 export interface FormattedLine {
-  /** Visible text without leading indent spaces. */
   text: string;
-  /** Poetry / quote indent level (0 = prose flush left). */
   indent: number;
 }
 
 const MAX_INDENT_LEVEL = 2;
 
-/** Map raw ESV leading spaces → capped poetry level (paragraph 2-space → 0). */
 export function indentLevelFromLeadingSpaces(spaces: number): number {
   if (spaces < 4) return 0;
   return Math.min(MAX_INDENT_LEVEL, Math.max(1, Math.round(spaces / 4)));
 }
 
-/**
- * Biblical layout lines: keep ESV paragraph + poetry breaks (do **not** force
- * a newline before every [n]). Strip paragraph first-line indents; cap poetry.
- */
 export function linesForBiblical(raw: string): FormattedLine[] {
   const lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const out: FormattedLine[] = [];
@@ -52,10 +50,6 @@ export function linesForBiblical(raw: string): FormattedLine[] {
   return collapseExtraBlanks(out);
 }
 
-/**
- * Verse-per-line: each [n] block starts a new line; internal newlines collapse.
- * Distinct from biblical (which keeps prose verses flowing in paragraphs).
- */
 export function linesForVersePerLine(raw: string): FormattedLine[] {
   const normalized = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const parts = normalized
@@ -71,7 +65,6 @@ export function linesForVersePerLine(raw: string): FormattedLine[] {
   }));
 }
 
-/** Paragraph: one flowing prose block (no poetry line breaks). */
 export function linesForParagraph(raw: string): FormattedLine[] {
   const text = raw
     .replace(/\r\n/g, "\n")
@@ -110,26 +103,40 @@ function collapseExtraBlanks(lines: FormattedLine[]): FormattedLine[] {
   return out;
 }
 
+export interface FormatMarkdownOptions {
+  chapter?: number;
+  footnotes?: EsvFootnote[];
+  crossrefs?: EsvCrossref[];
+}
+
 /**
- * Local Bible Ref chapter body (markdown-webp style):
- * - verse marks: `<sup>n</sup>`
- * - poetry / OT quotes: `>` blockquotes
- * - optional bold chapter number before first verse (`**8**`)
- *
- * Spec: https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format
- * Examples: https://github.com/c4mpbellsoup/markdown-webp
+ * Local Bible Ref / markdown-webp chapter body.
+ * Spec examples: Romans 8 (prose + quote block), Psalms 18 (all `>` poetry).
  */
 export function formatPassageForMarkdown(
   raw: string,
-  chapter?: number,
+  chapterOrOpts?: number | FormatMarkdownOptions,
 ): string {
-  const lines = linesForBiblical(raw);
+  const opts: FormatMarkdownOptions =
+    typeof chapterOrOpts === "number"
+      ? { chapter: chapterOrOpts }
+      : (chapterOrOpts ?? {});
+  const footnotes = opts.footnotes ?? [];
+  const withFootnoteMarks = toLocalBibleRefFootnoteMarks(raw, footnotes);
+
+  const lines = linesForBiblical(withFootnoteMarks);
+  const mostlyPoetry =
+    lines.filter((l) => l.text).length > 0 &&
+    lines.filter((l) => l.text && l.indent > 0).length >=
+      lines.filter((l) => l.text).length * 0.75;
+
   const out: string[] = [];
   let para: string[] = [];
 
   const flushPara = () => {
     if (para.length === 0) return;
-    out.push(toLocalBibleRefVerseMarks(para.join(" ")));
+    const text = toLocalBibleRefVerseMarks(para.join(" "));
+    out.push(mostlyPoetry ? `> ${text}` : text);
     para = [];
   };
 
@@ -139,7 +146,7 @@ export function formatPassageForMarkdown(
       if (out.length && out[out.length - 1] !== "") out.push("");
       continue;
     }
-    if (line.indent > 0) {
+    if (line.indent > 0 || mostlyPoetry) {
       flushPara();
       out.push(`> ${toLocalBibleRefVerseMarks(line.text)}`);
       continue;
@@ -147,9 +154,27 @@ export function formatPassageForMarkdown(
     para.push(line.text);
   }
   flushPara();
+
   let md = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  if (chapter != null && Number.isFinite(chapter) && chapter > 0) {
-    md = prependChapterNumber(md, chapter);
+  if (opts.chapter != null && Number.isFinite(opts.chapter) && opts.chapter > 0) {
+    md = prependChapterNumber(md, opts.chapter);
+  }
+
+  const startAt =
+    footnotes.reduce((max, f) => Math.max(max, f.n), 0) + 1;
+  const applied = applyCrossrefsToMarkdown(
+    md,
+    opts.crossrefs ?? [],
+    startAt,
+  );
+  md = applied.md;
+
+  const defs = [
+    ...formatFootnoteDefinitions(footnotes).split("\n").filter(Boolean),
+    ...applied.definitions,
+  ];
+  if (defs.length) {
+    md = `${md}\n\n__FOOTNOTE_DEFS__\n${defs.join("\n")}`;
   }
   return md;
 }
@@ -163,7 +188,20 @@ export function prependChapterNumber(md: string, chapter: number): string {
   return tag + md;
 }
 
-/** True when biblical layout keeps multiple verses in one paragraph (not verse-per-line). */
+/** Pull footnote defs stashed by formatPassageForMarkdown. */
+export function peelFootnoteDefs(md: string): {
+  body: string;
+  definitions: string;
+} {
+  const marker = "\n\n__FOOTNOTE_DEFS__\n";
+  const i = md.indexOf(marker);
+  if (i === -1) return { body: md, definitions: "" };
+  return {
+    body: md.slice(0, i).trim(),
+    definitions: md.slice(i + marker.length).trim(),
+  };
+}
+
 export function biblicalHasInlineVerses(raw: string): boolean {
   const lines = linesForBiblical(raw);
   return lines.some(

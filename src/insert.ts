@@ -15,6 +15,7 @@ import {
   withCanonicalBook,
 } from "./util/reference";
 import { slugifyReference } from "./util/slug";
+import { stripFootnotesForPdf } from "./esv/footnotes";
 import { stripMarkdownArtifacts } from "./util/strip-md";
 
 export interface InsertResult {
@@ -75,6 +76,8 @@ export async function insertScripturePassage(
         query: parsedIn.chapterQuery,
         canonical: cached.canonical,
         passage: cached.passage,
+        footnotes: [],
+        crossrefs: [],
         fetchedAt: Date.now(),
       };
       memory.put(chapter);
@@ -104,9 +107,9 @@ export async function insertScripturePassage(
   const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
 
-  // Never let chapter-note headings / MD chrome into the PDF body.
+  // Never let chapter-note headings / MD chrome / footnote marks into the PDF body.
   const slidePassage = extractVerseRange(
-    stripMarkdownArtifacts(chapter.passage),
+    stripFootnotesForPdf(stripMarkdownArtifacts(chapter.passage)),
     parsed.verseStart,
     parsed.verseEnd,
   );
@@ -114,6 +117,8 @@ export async function insertScripturePassage(
     query,
     canonical: title,
     passage: slidePassage,
+    footnotes: [],
+    crossrefs: [],
     fetchedAt: chapter.fetchedAt,
   };
 

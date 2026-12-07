@@ -1,6 +1,6 @@
 {
   "name": "obsidian-verses",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Verse Slides: ESV chapter cache + LATB PDF slides for FineNotes.",
   "main": "main.js",
   "type": "module",

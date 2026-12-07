@@ -25,15 +25,17 @@ describe("Local Bible Ref chapter shape", () => {
     expect(body).toContain("<sup>37</sup>");
   });
 
-  it("matches WEBP Psalms 23 poetry chapter number placement", () => {
-    // All poetry (4-space ESV indent) → first blockquote carries **23**.
-    const raw = `    [1] The LORD is my shepherd;
-    I shall not want.
-    [2] He makes me lie down in green pastures.`;
-    const body = formatPassageForMarkdown(raw, 23);
-    expect(body.startsWith("> **23** ")).toBe(true);
+  it("matches WEBP Psalms 18-style continuous poetry blockquotes", () => {
+    // All poetry (4-space ESV indent) → every line is `>`; first carries **18**.
+    const raw = `    [1] I love you, LORD, my strength.
+    [2] The LORD is my rock, my fortress, and my deliverer;
+    my God, my rock, in whom I take refuge.`;
+    const body = formatPassageForMarkdown(raw, 18);
+    expect(body.startsWith("> **18** ")).toBe(true);
     expect(body).toContain("<sup>1</sup>");
     expect(body).toContain("<sup>2</sup>");
+    const contentLines = body.split("\n").filter((l) => l.trim());
+    expect(contentLines.every((l) => l.startsWith(">"))).toBe(true);
   });
 
   it("strips LBR chrome so PDF never sees headings or nav", () => {
