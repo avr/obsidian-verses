@@ -1,6 +1,16 @@
+export const DEFAULT_SECRET_ID = "esv-api-key";
+
 export interface ScriptureInsertSettings {
-  /** SecretStorage name for the ESV API key (value never in data.json). */
+  /**
+   * SecretStorage id for the ESV API key (lowercase + dashes only).
+   * Value lives in Keychain when available — never commit the raw key.
+   */
   esvSecretName: string;
+  /**
+   * Fallback when SecretStorage is missing or rejects the id (common on mobile).
+   * Stored in this plugin’s data.json on the device; clear when Keychain works.
+   */
+  esvApiKeyLocal: string;
   /** Vault folder for one-page PDFs (no leading/trailing slash). */
   pdfFolder: string;
   /**
@@ -22,7 +32,8 @@ export interface ScriptureInsertSettings {
 }
 
 export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
-  esvSecretName: "ESV API Key",
+  esvSecretName: DEFAULT_SECRET_ID,
+  esvApiKeyLocal: "",
   pdfFolder: "Attachments/VerseSlides",
   verseNotesFolder: "ESV",
   writeVerseNotes: true,

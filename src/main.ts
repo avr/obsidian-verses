@@ -2,9 +2,11 @@ import { Notice, Plugin } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
 import { insertScripturePassage } from "./insert";
 import {
+  DEFAULT_SECRET_ID,
   DEFAULT_SETTINGS,
   type ScriptureInsertSettings,
 } from "./settings";
+import { isValidSecretId, toSecretId } from "./secrets";
 import { ReferenceModal } from "./ui/reference-modal";
 import { ScriptureInsertSettingTab } from "./ui/settings-tab";
 
@@ -75,6 +77,16 @@ export default class ObsidianVersesPlugin extends Plugin {
     }
     if (this.settings.fetchFullChapter === undefined) {
       this.settings.fetchFullChapter = true;
+    }
+    if (typeof this.settings.esvApiKeyLocal !== "string") {
+      this.settings.esvApiKeyLocal = "";
+    }
+    // SecretStorage rejects names with spaces/uppercase ("ESV API Key" → invalid).
+    if (!isValidSecretId(this.settings.esvSecretName)) {
+      this.settings.esvSecretName = toSecretId(
+        this.settings.esvSecretName || DEFAULT_SECRET_ID,
+      );
+      await this.saveSettings();
     }
   }
 

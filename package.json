@@ -1,6 +1,6 @@
 {
   "name": "obsidian-verses",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Obsidian Verses: ESV chapter cache + LATB PDF slides for FineNotes.",
   "main": "main.js",
   "type": "module",
@@ -10,7 +10,13 @@
     "test": "vitest run",
     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
-  "keywords": ["obsidian", "esv", "finenotes", "bible", "verses"],
+  "keywords": [
+    "obsidian",
+    "esv",
+    "finenotes",
+    "bible",
+    "verses"
+  ],
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.15.17",

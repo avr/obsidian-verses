@@ -1,7 +1,14 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type ObsidianVersesPlugin from "../main";
+import { DEFAULT_SECRET_ID } from "../settings";
+import {
+  deleteEsvApiKey,
+  getKeyStatus,
+  secretStorageWritable,
+  setEsvApiKey,
+  toSecretId,
+} from "../secrets";
 import { ApiKeyModal } from "./api-key-modal";
-import { deleteEsvApiKey, hasEsvApiKey, setEsvApiKey } from "../secrets";
 
 export class ScriptureInsertSettingTab extends PluginSettingTab {
   private keyStatusEl: HTMLElement | null = null;
@@ -19,17 +26,25 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     this.keyStatusEl = null;
     containerEl.createEl("h2", { text: "Obsidian Verses" });
 
+    const keychainOk = secretStorageWritable(this.app);
+    containerEl.createEl("p", {
+      cls: "bnsi-settings-status",
+      text: keychainOk
+        ? "ESV key prefers Obsidian Keychain (SecretStorage). Ids must be lowercase letters, numbers, and dashes (e.g. esv-api-key)."
+        : "This Obsidian build has no writable Keychain — the ESV key is stored in plugin settings on this device.",
+    });
+
     new Setting(containerEl)
-      .setName("Secret name")
+      .setName("Secret id")
       .setDesc(
-        "Name of the SecretStorage entry for the ESV API key (not the key itself). Enter the key once per device.",
+        "Keychain id only (not the API token). Lowercase, numbers, dashes. Invalid names are normalized (e.g. “ESV API Key” → esv-api-key).",
       )
       .addText((text) =>
         text
-          .setPlaceholder("ESV API Key")
+          .setPlaceholder(DEFAULT_SECRET_ID)
           .setValue(this.plugin.settings.esvSecretName)
           .onChange(async (v) => {
-            this.plugin.settings.esvSecretName = v.trim() || "ESV API Key";
+            this.plugin.settings.esvSecretName = toSecretId(v || DEFAULT_SECRET_ID);
             await this.plugin.saveSettings();
             void this.refreshKeyStatus();
           }),
@@ -41,10 +56,18 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     keyRow.addButton((btn) =>
       btn.setButtonText("Set / replace").onClick(() => {
-        new ApiKeyModal(this.app, this.plugin.settings.esvSecretName, async (key) => {
+        const id = toSecretId(
+          this.plugin.settings.esvSecretName || DEFAULT_SECRET_ID,
+        );
+        new ApiKeyModal(this.app, id, async (key) => {
           try {
-            await setEsvApiKey(this.app, this.plugin.settings.esvSecretName, key);
-            new Notice("ESV API key saved on this device.");
+            const result = await setEsvApiKey(this.app, this.plugin.settings, key);
+            await this.plugin.saveSettings();
+            new Notice(
+              result.mode === "secret-storage"
+                ? `ESV API key saved in Keychain (“${result.secretId}”).`
+                : "ESV API key saved in plugin settings on this device (Keychain unavailable or rejected the id).",
+            );
             void this.refreshKeyStatus();
           } catch (e) {
             new Notice(e instanceof Error ? e.message : "Could not save key.");
@@ -55,7 +78,8 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     keyRow.addButton((btn) =>
       btn.setButtonText("Clear").setWarning().onClick(async () => {
-        await deleteEsvApiKey(this.app, this.plugin.settings.esvSecretName);
+        await deleteEsvApiKey(this.app, this.plugin.settings);
+        await this.plugin.saveSettings();
         new Notice("ESV API key cleared on this device.");
         void this.refreshKeyStatus();
       }),
@@ -162,11 +186,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     if (setting) this.keyStatusEl = setting.descEl;
     const desc = this.keyStatusEl;
     if (!desc) return;
-    const ok = await hasEsvApiKey(this.app, this.plugin.settings.esvSecretName);
-    desc.setText(
-      ok
-        ? `Status: set on this device (secret “${this.plugin.settings.esvSecretName}”).`
-        : `Status: not set. Paste your api.esv.org key (per device).`,
-    );
+    const status = await getKeyStatus(this.app, this.plugin.settings);
+    desc.setText(status.label);
   }
 }

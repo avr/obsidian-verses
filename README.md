@@ -64,7 +64,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 
 | Setting | Default |
 | --- | --- |
-| Secret name | `ESV API Key` |
+| Secret id (Keychain) | `esv-api-key` (lowercase + dashes; falls back to plugin settings on mobile) |
 | PDF folder | `Attachments/VerseSlides` |
 | Chapter notes root | `ESV` |
 | Write chapter Markdown | on |

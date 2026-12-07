@@ -7,6 +7,7 @@ declare module "obsidian" {
       setSecret?: (name: string, value: string) => void | Promise<void>;
       deleteSecret?: (name: string) => void | Promise<void>;
       removeSecret?: (name: string) => void | Promise<void>;
+      listSecrets?: () => string[];
     };
   }
 }

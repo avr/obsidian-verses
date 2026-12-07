@@ -1,12 +1,12 @@
 import { App, Modal, Setting } from "obsidian";
 
-/** Password-style modal to set/replace the ESV key in SecretStorage (never echoed later). */
+/** Password-style modal to set/replace the ESV key (Keychain or plugin settings). */
 export class ApiKeyModal extends Modal {
   private value = "";
 
   constructor(
     app: App,
-    private readonly secretName: string,
+    private readonly secretId: string,
     private readonly onSave: (apiKey: string) => void | Promise<void>,
   ) {
     super(app);
@@ -17,7 +17,7 @@ export class ApiKeyModal extends Modal {
     contentEl.empty();
     contentEl.createEl("h2", { text: "ESV API key" });
     contentEl.createEl("p", {
-      text: `Stored in Obsidian SecretStorage as “${this.secretName}” on this device only. Get a free key at api.esv.org (personal / non-commercial).`,
+      text: `Saved on this device as Keychain id “${this.secretId}” when Obsidian supports it; otherwise kept in plugin settings. Get a free key at api.esv.org (personal / non-commercial).`,
     });
 
     new Setting(contentEl)
