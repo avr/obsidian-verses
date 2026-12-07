@@ -39,7 +39,15 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
   url.searchParams.set("include-short-copyright", "false");
   url.searchParams.set("include-copyright", "false");
   url.searchParams.set("include-selahs", "true");
+  url.searchParams.set("indent-using", "space");
+  // No paragraph first-line indent (was causing MD/PDF “huge gutter”).
+  url.searchParams.set("indent-paragraphs", "0");
   url.searchParams.set("indent-poetry", "true");
+  // Modest poetry indent; we still cap levels when rendering.
+  url.searchParams.set("indent-poetry-lines", "4");
+  url.searchParams.set("indent-declares", "8");
+  url.searchParams.set("indent-psalm-doxology", "8");
+  url.searchParams.set("line-length", "0");
 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const res = await fetchImpl(url.toString(), {

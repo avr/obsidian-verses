@@ -1,58 +1,51 @@
 import type { SlideBodyLayout } from "./style";
+import {
+  linesForLayout,
+  type FormattedLine,
+} from "../util/passage-format";
 
 export type PdfFont = {
   widthOfTextAtSize: (t: string, s: number) => number;
 };
 
-/**
- * Prepare body text for wrapping according to layout mode.
- * ESV text usually arrives as `[n] …` blocks; biblical keeps internal newlines
- * (poetry / OT quote lines); verse-per-line forces one verse start per block;
- * paragraph collapses to flowing prose.
- */
-export function preparePassageForLayout(
-  passage: string,
-  layout: SlideBodyLayout,
-): string {
-  const raw = passage.replace(/\r\n/g, "\n").trim();
-  if (!raw) return "";
-
-  if (layout === "paragraph") {
-    return raw
-      .split(/\n+/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .join(" ");
-  }
-
-  // Split into verse-ish blocks on [n] markers while keeping remainder.
-  const parts = raw.split(/(?=\[\d+\])/).map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) return raw;
-
-  if (layout === "verse-per-line") {
-    return parts
-      .map((block) =>
-        block
-          .split(/\n+/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .join(" "),
-      )
-      .join("\n");
-  }
-
-  // biblical: keep newlines inside each verse block (poetry / quote lines).
-  return parts
-    .map((block) =>
-      block
-        .split("\n")
-        .map((l) => l.trimEnd())
-        .join("\n")
-        .trim(),
-    )
-    .join("\n");
+export interface WrappedLine {
+  text: string;
+  /** Extra left offset in PDF points for poetry / quotes. */
+  indentPx: number;
 }
 
+/** Points of left inset per poetry indent level (modest — not raw ESV spaces). */
+export const INDENT_PX_PER_LEVEL = 18;
+
+/**
+ * Prepare + wrap passage for PDF. Biblical keeps ESV paragraph/poetry
+ * structure; verse-per-line forces one verse start per block.
+ */
+export function wrapPassageForPdf(
+  passage: string,
+  layout: SlideBodyLayout,
+  font: PdfFont,
+  size: number,
+  maxWidth: number,
+): WrappedLine[] {
+  const prepared = linesForLayout(sanitizePdfText(passage), layout);
+  const out: WrappedLine[] = [];
+  for (const line of prepared) {
+    if (line.text === "") {
+      out.push({ text: "", indentPx: 0 });
+      continue;
+    }
+    const indentPx = line.indent * INDENT_PX_PER_LEVEL;
+    const width = Math.max(40, maxWidth - indentPx);
+    const wrapped = wrapText(line.text, font, size, width);
+    for (const w of wrapped) {
+      out.push({ text: w, indentPx });
+    }
+  }
+  return out;
+}
+
+/** @deprecated Prefer wrapPassageForPdf; kept for footer wrapping. */
 export function wrapText(
   text: string,
   font: PdfFont,
@@ -116,3 +109,5 @@ export function sanitizePdfText(s: string): string {
     .replace(/\u00A0/g, " ")
     .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, "");
 }
+
+export type { FormattedLine };

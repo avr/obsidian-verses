@@ -1,19 +1,16 @@
 import {
   DEFAULT_BODY_SIZE,
+  FIXED_TITLE_SIZE,
   LINE_GAP,
   MAX_BODY_SIZE,
-  MAX_TITLE_SIZE,
   MIN_BODY_SIZE,
-  MIN_TITLE_SIZE,
-  TITLE_BODY_RATIO,
   type SlideBodyLayout,
   type SlideStyle,
 } from "./style";
 import {
-  preparePassageForLayout,
-  sanitizePdfText,
-  wrapText,
+  wrapPassageForPdf,
   type PdfFont,
+  type WrappedLine,
 } from "./layout";
 
 export interface FitPageGeometry {
@@ -28,21 +25,15 @@ export interface FitPageGeometry {
 
 export interface FitPlan {
   bodySize: number;
+  /** Always FIXED_TITLE_SIZE — does not scale with body. */
   titleSize: number;
   /** Wrapped lines for the whole passage at bodySize. */
-  lines: string[];
+  lines: WrappedLine[];
   /** How many body lines fit in the content box at this size. */
   linesPerPage: number;
   pageCount: number;
   /** True when auto-fit shrank/grew vs default. */
   fitted: boolean;
-}
-
-export function titleSizeForBody(bodySize: number): number {
-  return Math.min(
-    MAX_TITLE_SIZE,
-    Math.max(MIN_TITLE_SIZE, Math.round(bodySize * TITLE_BODY_RATIO)),
-  );
 }
 
 export function contentBoxHeight(
@@ -75,16 +66,17 @@ export function planSlideFit(opts: {
   layout?: SlideBodyLayout;
 }): FitPlan {
   const layout = opts.layout ?? opts.style.bodyLayout;
-  const prepared = preparePassageForLayout(
-    sanitizePdfText(opts.passage),
-    layout,
-  );
+  const titleSize = FIXED_TITLE_SIZE;
   const maxWidth = opts.geo.width - opts.geo.marginX * 2;
 
   const measure = (bodySize: number) => {
-    const titleSize = titleSizeForBody(bodySize);
-    const lines = wrapText(prepared, opts.bodyFont, bodySize, maxWidth);
-    // Empty lines still consume vertical space.
+    const lines = wrapPassageForPdf(
+      opts.passage,
+      layout,
+      opts.bodyFont,
+      bodySize,
+      maxWidth,
+    );
     const lineCount = Math.max(1, lines.length);
     const perPage = linesPerPageAt(opts.geo, bodySize, titleSize);
     const pageCount = Math.max(1, Math.ceil(lineCount / perPage));
@@ -109,7 +101,7 @@ export function planSlideFit(opts: {
     return { ...bestSingle, fitted: true };
   }
 
-  // Full chapter (e.g. Hebrews 1) may need multiple pages at minimum size —
+  // Full chapter may need multiple pages at minimum size —
   // never silently truncate later verses.
   const multi = measure(MIN_BODY_SIZE);
   return { ...multi, fitted: true };
@@ -117,14 +109,14 @@ export function planSlideFit(opts: {
 
 /** Split wrapped lines into page chunks (no silent drop). */
 export function paginateLines(
-  lines: string[],
+  lines: WrappedLine[],
   linesPerPage: number,
-): string[][] {
+): WrappedLine[][] {
   const per = Math.max(1, linesPerPage);
-  if (lines.length === 0) return [[""]];
-  const pages: string[][] = [];
+  if (lines.length === 0) return [[{ text: "", indentPx: 0 }]];
+  const pages: WrappedLine[][] = [];
   for (let i = 0; i < lines.length; i += per) {
     pages.push(lines.slice(i, i + per));
   }
-  return pages.length ? pages : [[""]];
+  return pages.length ? pages : [[{ text: "", indentPx: 0 }]];
 }

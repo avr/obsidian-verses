@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  biblicalHasInlineVerses,
+  formatPassageForMarkdown,
+  indentLevelFromLeadingSpaces,
+  linesForBiblical,
+  linesForVersePerLine,
+} from "../src/util/passage-format";
+
+const romans8Snippet = `[1] There is therefore now no condemnation for those who are in Christ Jesus. [2] For the law of the Spirit of life has set you free in Christ Jesus from the law of sin and death.
+
+[9] You, however, are not in the flesh but in the Spirit, if in fact the Spirit of God dwells in you.
+
+[36] As it is written,
+    "For your sake we are being killed all the day long;
+    we are regarded as sheep to be slaughtered."
+[37] No, in all these things we are more than conquerors through him who loved us.`;
+
+describe("indentLevelFromLeadingSpaces", () => {
+  it("treats paragraph first-line (2 spaces) as flush", () => {
+    expect(indentLevelFromLeadingSpaces(0)).toBe(0);
+    expect(indentLevelFromLeadingSpaces(2)).toBe(0);
+  });
+
+  it("maps poetry spaces to capped levels", () => {
+    expect(indentLevelFromLeadingSpaces(4)).toBe(1);
+    expect(indentLevelFromLeadingSpaces(8)).toBe(2);
+    expect(indentLevelFromLeadingSpaces(40)).toBe(2);
+  });
+});
+
+describe("biblical vs verse-per-line", () => {
+  it("biblical keeps multiple verses in one paragraph line", () => {
+    const lines = linesForBiblical(romans8Snippet);
+    expect(biblicalHasInlineVerses(romans8Snippet)).toBe(true);
+    const firstProse = lines.find((l) => l.text.includes("[1]"));
+    expect(firstProse?.text).toContain("[2]");
+    expect(firstProse?.indent).toBe(0);
+  });
+
+  it("biblical marks poetry with modest indent, not raw 40-space gutter", () => {
+    const lines = linesForBiblical(romans8Snippet);
+    const poetry = lines.filter((l) => l.text.includes("For your sake"));
+    expect(poetry.length).toBeGreaterThan(0);
+    expect(poetry[0]!.indent).toBe(1);
+    expect(poetry.every((l) => l.indent <= 2)).toBe(true);
+  });
+
+  it("verse-per-line forces one verse start per line", () => {
+    const lines = linesForVersePerLine(romans8Snippet);
+    const withMarkers = lines.filter((l) => /\[\d+\]/.test(l.text));
+    expect(withMarkers.length).toBeGreaterThanOrEqual(4);
+    for (const line of withMarkers) {
+      expect((line.text.match(/\[\d+\]/g) ?? []).length).toBe(1);
+      expect(line.indent).toBe(0);
+    }
+  });
+});
+
+describe("formatPassageForMarkdown", () => {
+  it("uses blockquotes for poetry and no 4-space code fences", () => {
+    const md = formatPassageForMarkdown(romans8Snippet);
+    expect(md).toContain("> \"For your sake");
+    expect(md).not.toMatch(/^ {4}\S/m);
+    expect(md).toContain("[1] There is therefore");
+    expect(md).toContain("[2] For the law");
+  });
+
+  it("does not first-line-indent prose paragraphs with spaces", () => {
+    const md = formatPassageForMarkdown(
+      `  [9] You, however, are not in the flesh but in the Spirit.\n\n  [12] So then, brothers, we are debtors.`,
+    );
+    expect(md.startsWith("[9]")).toBe(true);
+    expect(md).not.toMatch(/^  \[/m);
+  });
+});

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { paginateLines, planSlideFit, type FitPageGeometry } from "../src/pdf/fit";
-import { DEFAULT_SLIDE_STYLE, MIN_BODY_SIZE } from "../src/pdf/style";
+import {
+  DEFAULT_SLIDE_STYLE,
+  FIXED_TITLE_SIZE,
+  MIN_BODY_SIZE,
+} from "../src/pdf/style";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../src/settings";
 
 /** Approximate Times-Roman widths for fit tests (not exact PDF metrics). */
@@ -13,23 +17,22 @@ function fakeFont(avgChar = 0.5) {
 const GEO: FitPageGeometry = {
   width: 792,
   height: 612,
-  marginX: 56,
-  marginTop: 48,
-  marginBottom: 72,
+  marginX: 48,
+  marginTop: 44,
+  marginBottom: 68,
   footerReserve: 36,
 };
 
 function hebrews1Passage(): string {
-  // ~14 verse blocks with OT quote newlines (similar density to Heb 1).
   const verses: string[] = [];
   for (let i = 1; i <= 14; i++) {
     if (i === 5) {
       verses.push(
-        `[5] For to which of the angels did God ever say,\n"You are my Son,\ntoday I have begotten you"?\nOr again,\n"I will be to him a father,\nand he shall be to me a son"?`,
+        `[5] For to which of the angels did God ever say,\n    "You are my Son,\n    today I have begotten you"?\nOr again,\n    "I will be to him a father,\n    and he shall be to me a son"?`,
       );
     } else if (i === 7) {
       verses.push(
-        `[7] Of the angels he says,\n"He makes his angels winds,\nand his ministers a flame of fire."`,
+        `[7] Of the angels he says,\n    "He makes his angels winds,\n    and his ministers a flame of fire."`,
       );
     } else {
       verses.push(
@@ -37,11 +40,11 @@ function hebrews1Passage(): string {
       );
     }
   }
-  return verses.join("\n");
+  return verses.join(" ");
 }
 
 describe("planSlideFit", () => {
-  it("grows short citations above the default body size", () => {
+  it("keeps title size fixed while body grows", () => {
     const plan = planSlideFit({
       passage: "[35] Jesus wept.",
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true },
@@ -50,6 +53,7 @@ describe("planSlideFit", () => {
     });
     expect(plan.pageCount).toBe(1);
     expect(plan.bodySize).toBeGreaterThan(18);
+    expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
     expect(plan.fitted).toBe(true);
   });
 
@@ -61,9 +65,10 @@ describe("planSlideFit", () => {
       geo: GEO,
     });
     expect(plan.fitted).toBe(true);
-    expect(plan.lines.join("\n")).toContain("[14]");
-    expect(plan.lines.join("\n")).toContain("[1]");
-    // Either one page shrunk, or multiple pages at min — never silent truncate.
+    expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
+    const joined = plan.lines.map((l) => l.text).join("\n");
+    expect(joined).toContain("[14]");
+    expect(joined).toContain("[1]");
     if (plan.pageCount === 1) {
       expect(plan.bodySize).toBeLessThanOrEqual(18);
     } else {
@@ -71,8 +76,34 @@ describe("planSlideFit", () => {
       expect(plan.pageCount).toBeGreaterThan(1);
       const pages = paginateLines(plan.lines, plan.linesPerPage);
       expect(pages.length).toBe(plan.pageCount);
-      expect(pages.flat().join("\n")).toContain("[14]");
+      expect(pages.flat().map((l) => l.text).join("\n")).toContain("[14]");
     }
+  });
+
+  it("biblical layout does not emit one line per verse for flowing prose", () => {
+    const prose =
+      "[1] First verse continues here. [2] Second verse stays in the paragraph. [3] Third as well.";
+    const biblical = planSlideFit({
+      passage: prose,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: false, bodyLayout: "biblical" },
+      bodyFont: fakeFont(0.4),
+      geo: GEO,
+    });
+    const vpl = planSlideFit({
+      passage: prose,
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        autoFit: false,
+        bodyLayout: "verse-per-line",
+      },
+      bodyFont: fakeFont(0.4),
+      geo: GEO,
+    });
+    const bMarkers = biblical.lines.filter((l) => /\[\d+\]/.test(l.text));
+    const vMarkers = vpl.lines.filter((l) => /\[\d+\]/.test(l.text));
+    // Verse-per-line should have more separate marker lines than biblical.
+    expect(vMarkers.length).toBeGreaterThanOrEqual(3);
+    expect(bMarkers.length).toBeLessThan(vMarkers.length);
   });
 
   it("respects autoFit off (fixed default size)", () => {
@@ -83,6 +114,7 @@ describe("planSlideFit", () => {
       geo: GEO,
     });
     expect(plan.bodySize).toBe(18);
+    expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
     expect(plan.fitted).toBe(false);
   });
 });

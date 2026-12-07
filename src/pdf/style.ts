@@ -27,9 +27,8 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
 export const MIN_BODY_SIZE = 9;
 export const MAX_BODY_SIZE = 36;
 export const DEFAULT_BODY_SIZE = 18;
-export const TITLE_BODY_RATIO = 1.15;
-export const MIN_TITLE_SIZE = 12;
-export const MAX_TITLE_SIZE = 28;
+/** Fixed title size — does not scale with body auto-fit. */
+export const FIXED_TITLE_SIZE = 22;
 export const LINE_GAP = 1.35;
 export const FOOTER_SIZE = 8;
 

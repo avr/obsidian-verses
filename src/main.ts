@@ -18,28 +18,28 @@ export default class ObsidianVersesPlugin extends Plugin {
     await this.loadSettings();
     this.memoryCache = new PassageMemoryCache(this.settings.memoryCacheSize);
 
-    this.addRibbonIcon("book-open", "Insert scripture passage", () => {
+    this.addRibbonIcon("book-open", "Verse Slides: insert passage", () => {
       this.promptAndInsert();
     });
 
     this.addCommand({
       id: "insert-scripture-passage",
-      name: "Insert scripture passage",
+      name: "Insert passage",
       callback: () => this.promptAndInsert(),
     });
 
     this.addCommand({
       id: "clear-scripture-memory-cache",
-      name: "Clear scripture memory cache",
+      name: "Clear memory cache",
       callback: () => {
         this.memoryCache.clear();
-        new Notice("Scripture memory cache cleared.");
+        new Notice("Verse Slides memory cache cleared.");
       },
     });
 
     this.addCommand({
       id: "copy-last-verse-pdf-path",
-      name: "Copy last verse PDF path",
+      name: "Copy last PDF path",
       callback: async () => {
         const path = getLastVersePdfPath();
         if (!path) {
@@ -53,7 +53,7 @@ export default class ObsidianVersesPlugin extends Plugin {
 
     this.addCommand({
       id: "reveal-last-verse-pdf",
-      name: "Reveal last verse PDF in file explorer",
+      name: "Reveal last PDF in file explorer",
       callback: async () => {
         const path = getLastVersePdfPath();
         if (!path) {

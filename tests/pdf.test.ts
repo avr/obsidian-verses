@@ -33,6 +33,7 @@ describe("buildVerseSlidePdf", () => {
     });
     expect(short.pageCount).toBe(1);
     expect(short.bodySize).toBeGreaterThan(18);
+    expect(short.titleSize).toBe(22);
 
     const longPassage = Array.from({ length: 40 }, (_, i) => {
       return `[${i + 1}] This is a longer verse body for chapter stress test number ${i + 1} with wrapping words.`;

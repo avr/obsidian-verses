@@ -1,9 +1,9 @@
 {
 	"id": "obsidian-verses",
-	"name": "Obsidian Verses",
-	"version": "0.3.0",
+	"name": "Verse Slides",
+	"version": "0.3.1",
 	"minAppVersion": "1.5.0",
-	"description": "Fetch ESV by reference (full chapter cache), write Disciple’s Journal–style chapter Markdown, and one-page LATB PDFs for FineNotes.",
+	"description": "Verse Slides: fetch ESV by reference (full chapter cache), write Disciple’s Journal–style chapter Markdown, and LATB PDFs for FineNotes.",
 	"author": "Aaron Van Ruler",
 	"authorUrl": "https://github.com/avr/obsidian-verses",
 	"isDesktopOnly": false

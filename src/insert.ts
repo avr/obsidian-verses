@@ -84,7 +84,7 @@ export async function insertScripturePassage(
     const apiKey = await getEsvApiKey(app, settings);
     if (!apiKey) {
       throw new Error(
-        "ESV API key not set. Open Settings → Obsidian Verses → Set / replace.",
+        "ESV API key not set. Open Settings → Verse Slides → Set / replace.",
       );
     }
     const fetchQuery =

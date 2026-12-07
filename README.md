@@ -1,8 +1,10 @@
-# Obsidian Verses
+# Verse Slides
 
 Obsidian companion for Aaron’s FineNotes sermon-capture path ([avr/obsidian-verses](https://github.com/avr/obsidian-verses)):
 
-**Insert scripture passage** → type a reference → fetch **ESV** (default: **whole chapter**) → cache Disciple’s Journal–style Markdown → write a **one-page LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
+**Insert passage** → type a reference → fetch **ESV** (default: **whole chapter**) → cache Disciple’s Journal–style Markdown → write a **LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
+
+Plugin **id** (BRAT / install folder): `obsidian-verses`. User-facing name: **Verse Slides**.
 
 Target: **2–3 rapid refs during a sermon** (~under 5 seconds per slide once Obsidian/notebook are open).
 
@@ -21,8 +23,8 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. Build the PDF with **auto-fit** (expand short / shrink long; multi-page at min size if needed — no silent verse drop); write the chapter file if missing (governor: ≤500 verses / ≤½ book, LRU eviction).
-6. Open PDF; notice shows ms + source (`memory` / `chapter` / `ESV`) and page count when &gt;1.
+5. Build the PDF with **auto-fit** body (fixed title size), **biblical** paragraphs by default (poetry as modest indent / MD blockquotes); multi-page at min size if needed — no silent verse drop. Write/refresh the chapter file.
+6. Open PDF; notice shows ms + source and page count when &gt;1.
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs.
 
@@ -35,7 +37,7 @@ npm install && npm run build
 ```
 
 Copy `main.js`, `manifest.json`, `styles.css` →  
-`YourVault/.obsidian/plugins/obsidian-verses/` → sync → enable **Obsidian Verses** → Settings → **Set / replace** ESV key ([api.esv.org](https://api.esv.org), **per device**).
+`YourVault/.obsidian/plugins/obsidian-verses/` → sync → enable **Verse Slides** → Settings → **Set / replace** ESV key ([api.esv.org](https://api.esv.org), **per device**).
 
 ### BRAT
 
@@ -48,8 +50,8 @@ If you previously installed under `bible-notes-scripture-insert`, remove that fo
 - Obsidian foreground; Auto-Lock **off** (FineNotes audio stops when Obsidian hides/locks).
 - Pre-warm sermon chapters before service (one insert each).
 - Short citations on the PDF; chapter text lives in Markdown for cross-refs.
-- After insert: **Insert PDF → From vault**, or **drop** the PDF onto the open notebook. Commands **Copy last verse PDF path** / **Reveal last verse PDF** help on iPad.
-- FineNotes 3.x **PDF tabs** (“Keep beside notebook”) and opt-in **Import PDF with notes space** (Room-for-notes paper) reduce layout friction *after* the PDF exists — there is still **no public URI/API** for another plugin to inject a PDF into the active notebook in one tap.
+- After insert: **Insert PDF → From vault**, or **drop** the PDF onto the open notebook. Commands **Copy last PDF path** / **Reveal last PDF** help on iPad.
+- FineNotes 3.x **PDF tabs** (“Keep beside notebook”) and opt-in **Import PDF with notes space** reduce layout friction *after* the PDF exists — there is still **no public URI/API** for another plugin to inject a PDF into the active notebook in one tap.
 - Keep the Project Verse Slide Shortcut docs as fallback.
 
 ## Latency
@@ -82,9 +84,6 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 npm install
 npm test
 npm run build
-npm run dev
 ```
 
-## License / ESV
-
-MIT plugin. ESV via Crossway free API: personal/non-commercial; attribution on every PDF and chapter note; local store ≤500 verses or ½ of any book. No API keys in git.
+MIT.

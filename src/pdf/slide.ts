@@ -4,6 +4,7 @@ import { paginateLines, planSlideFit, type FitPageGeometry } from "./fit";
 import { sanitizePdfText, wrapText } from "./layout";
 import {
   DEFAULT_SLIDE_STYLE,
+  FIXED_TITLE_SIZE,
   FOOTER_SIZE,
   LINE_GAP,
   normalizeSlideStyle,
@@ -23,14 +24,16 @@ export interface SlidePdfResult {
   bytes: Uint8Array;
   pageCount: number;
   bodySize: number;
+  titleSize: number;
   fitted: boolean;
 }
 
 const PAGE_W = 792; // landscape letter
 const PAGE_H = 612;
-const MARGIN_X = 56;
-const MARGIN_TOP = 48;
-const MARGIN_BOTTOM = 72;
+/** Modest side margin — poetry indent is separate and capped. */
+const MARGIN_X = 48;
+const MARGIN_TOP = 44;
+const MARGIN_BOTTOM = 68;
 const FOOTER_RESERVE = 36;
 
 const FALLBACK_PAPER = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
@@ -40,9 +43,9 @@ const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
 
 /**
  * Build a LATB-style verse PDF.
- * Auto-fit grows/shrinks body text to fill the page; if a chapter still cannot
- * fit at the minimum readable size, pages continue (multi-page) — never silent
- * truncation of later verses.
+ * Title size is fixed across pages/passages. Body auto-fits.
+ * Biblical layout preserves ESV paragraphs + modest poetry indent
+ * (not verse-per-line, and not raw ESV leading-space gutters).
  */
 export async function buildVerseSlidePdf(
   input: SlidePdfInput,
@@ -96,6 +99,7 @@ export async function buildVerseSlidePdfDetailed(
 
   const maxWidth = width - MARGIN_X * 2;
   const lineHeight = plan.bodySize * LINE_GAP;
+  const titleSize = FIXED_TITLE_SIZE;
 
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
     const page = doc.addPage([width, height]);
@@ -105,7 +109,7 @@ export async function buildVerseSlidePdfDetailed(
       height,
       title:
         pages.length > 1 ? `${title}  (${pageIndex + 1}/${pages.length})` : title,
-      titleSize: plan.titleSize,
+      titleSize,
       titleFont,
       paperRgb,
       inkRgb,
@@ -113,16 +117,16 @@ export async function buildVerseSlidePdfDetailed(
       maxWidth,
     });
 
-    const ruleY = height - MARGIN_TOP - plan.titleSize - 14;
+    const ruleY = height - MARGIN_TOP - titleSize - 14;
     const bodyTop = ruleY - 28;
     let y = bodyTop;
     const bodyBottom = MARGIN_BOTTOM + FOOTER_RESERVE;
 
     for (const line of pages[pageIndex]!) {
       if (y - lineHeight < bodyBottom) break;
-      if (line !== "") {
-        page.drawText(line, {
-          x: MARGIN_X,
+      if (line.text !== "") {
+        page.drawText(line.text, {
+          x: MARGIN_X + line.indentPx,
           y: y - plan.bodySize,
           size: plan.bodySize,
           font: bodyFont,
@@ -138,6 +142,7 @@ export async function buildVerseSlidePdfDetailed(
     bytes,
     pageCount: pages.length,
     bodySize: plan.bodySize,
+    titleSize,
     fitted: plan.fitted,
   };
 }

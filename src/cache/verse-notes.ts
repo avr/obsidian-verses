@@ -6,6 +6,7 @@ import {
   chapterFilePath,
   type ParsedReference,
 } from "../util/reference";
+import { formatPassageForMarkdown } from "../util/passage-format";
 import { estimateVerseCount } from "../util/verse-count";
 import type { EsvPassage } from "../esv/client";
 
@@ -76,9 +77,20 @@ export async function readChapterPassage(
     .replace(/^#\s+.+\n+/u, "")
     .trim();
   if (!withoutFooter) return null;
+  // Reverse MD poetry blockquotes so PDF layout sees indent levels again.
+  const passage = withoutFooter
+    .split("\n")
+    .map((line) =>
+      line.startsWith("> ")
+        ? `    ${line.slice(2)}`
+        : line.startsWith(">")
+          ? `    ${line.slice(1).trimStart()}`
+          : line,
+    )
+    .join("\n");
   const canonical =
     (m ? pick(m[1] ?? "", "canonical") : undefined) ?? parsed.chapterTitle;
-  return { path, passage: withoutFooter, canonical };
+  return { path, passage, canonical };
 }
 
 /**
@@ -96,8 +108,13 @@ export async function writeCappedChapterNote(
   const path = normalizePath(chapterFilePath(folder, parsed.book, parsed.chapter));
   const verseCount = estimateVerseCount(chapter.canonical, chapter.passage);
 
+  const chapterCanonical = `${parsed.book} ${parsed.chapter}`;
+  const body = chapterNoteBody(parsed, chapter, chapterCanonical, verseCount);
+
   const existingFile = app.vault.getAbstractFileByPath(path);
   if (existingFile instanceof TFile) {
+    // Refresh body so layout/formatting fixes apply on re-insert.
+    await app.vault.modify(existingFile, body);
     return { path, evicted: [], reused: true };
   }
 
@@ -119,8 +136,18 @@ export async function writeCappedChapterNote(
   const dir = normalizePath(`${folder}/${parsed.book}`);
   await ensureFolder(app, dir);
 
-  const chapterCanonical = `${parsed.book} ${parsed.chapter}`;
-  const body = `---
+  await app.vault.create(path, body);
+  return { path, evicted: plan.evict };
+}
+
+function chapterNoteBody(
+  parsed: ParsedReference,
+  chapter: EsvPassage,
+  chapterCanonical: string,
+  verseCount: number,
+): string {
+  const formatted = formatPassageForMarkdown(chapter.passage);
+  return `---
 reference: "${escapeYaml(parsed.raw)}"
 canonical: "${escapeYaml(chapterCanonical)}"
 book: "${escapeYaml(parsed.book)}"
@@ -134,15 +161,12 @@ verse_count: ${verseCount}
 
 # ${chapterCanonical}
 
-${chapter.passage.trim()}
+${formatted}
 
 ---
 
 ${ESV_ATTRIBUTION}
 `;
-
-  await app.vault.create(path, body);
-  return { path, evicted: plan.evict };
 }
 
 async function ensureFolder(app: App, folder: string): Promise<void> {

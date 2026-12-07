@@ -19,7 +19,7 @@ export class ReferenceModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("bnsi-ref-modal");
-    contentEl.createEl("h2", { text: "Insert scripture passage" });
+    contentEl.createEl("h2", { text: "Verse Slides" });
 
     new Setting(contentEl)
       .setName("Reference")

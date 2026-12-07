@@ -25,7 +25,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     this.keyStatusEl = null;
-    containerEl.createEl("h2", { text: "Obsidian Verses" });
+    containerEl.createEl("h2", { text: "Verse Slides" });
 
     const keychainOk = secretStorageWritable(this.app);
     containerEl.createEl("p", {
@@ -201,11 +201,11 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Body layout")
       .setDesc(
-        "Biblical keeps ESV line breaks (poetry / OT quote lines). Verse-per-line forces one verse block per start. Paragraph flows as prose.",
+        "Biblical: ESV paragraphs with modest poetry/quote indent (not one verse per line). Verse-per-line: each [n] on its own line. Paragraph: flowing prose.",
       )
       .addDropdown((d) =>
         d
-          .addOption("biblical", "Biblical (poetry / quotes)")
+          .addOption("biblical", "Biblical (paragraphs + poetry)")
           .addOption("verse-per-line", "Verse per line")
           .addOption("paragraph", "Paragraph")
           .setValue(this.plugin.settings.slideStyle.bodyLayout)
