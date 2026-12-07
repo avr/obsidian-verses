@@ -7,6 +7,7 @@ import {
   type FitPageGeometry,
 } from "../src/pdf/fit";
 import {
+  DEFAULT_BODY_SIZE,
   DEFAULT_SLIDE_STYLE,
   FIXED_TITLE_SIZE,
   MAX_CPL,
@@ -66,7 +67,7 @@ describe("planSlideFit CPL", () => {
     expect(plan.cpl).toBeLessThanOrEqual(MAX_CPL + 15);
   });
 
-  it("targets readable CPL instead of packing to one page", () => {
+  it("targets readable CPL as the baseline", () => {
     const maxWidth = GEO.width - GEO.marginX * 2;
     const font = fakeFont(0.5);
     const size = bodySizeForTargetCpl(font, maxWidth);
@@ -74,6 +75,34 @@ describe("planSlideFit CPL", () => {
     expect(cpl).toBeGreaterThanOrEqual(MIN_CPL);
     expect(cpl).toBeLessThanOrEqual(MAX_CPL);
     expect(Math.abs(cpl - TARGET_CPL)).toBeLessThan(25);
+  });
+
+  it("grows short citations larger than a full chapter (fill the slide)", () => {
+    const font = fakeFont(0.45);
+    const short = planSlideFit({
+      passage: `[1] The LORD is my shepherd; I shall not want.
+    He makes me lie down in green pastures.
+[2] He leads me beside still waters.
+[3] He restores my soul.
+[4] Even though I walk through the valley of the shadow of death, I will fear no evil.`,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, bodyLayout: "biblical" },
+      bodyFont: font,
+      geo: GEO,
+    });
+    const full = planSlideFit({
+      passage: Array.from({ length: 6 }, (_, i) => {
+        const n = i + 1;
+        return `[${n}] Psalm twenty-three verse ${n} with enough poetic lines and words to occupy the page when sized for comfortable characters per line without growing into short-citation territory.`;
+      }).join("\n    next poetic line continues here for density.\n"),
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, bodyLayout: "biblical" },
+      bodyFont: font,
+      geo: GEO,
+    });
+    expect(short.pageCount).toBe(1);
+    expect(short.bodySize).toBeGreaterThan(full.bodySize);
+    expect(short.bodySize).toBeGreaterThan(DEFAULT_BODY_SIZE);
+    expect(short.cpl).toBeGreaterThanOrEqual(MIN_CPL - 1);
+    expect(short.titleSize).toBe(FIXED_TITLE_SIZE);
   });
 
   it("fits a long chapter without dropping verses (multi-page OK)", () => {

@@ -38,7 +38,7 @@ export interface FitPlan {
   pageCount: number;
   /** Estimated characters per line at bodySize. */
   cpl: number;
-  /** True when auto-fit chose a CPL-targeted size. */
+  /** True when auto-fit chose a size. */
   fitted: boolean;
 }
 
@@ -78,8 +78,8 @@ export function estimateCpl(
 }
 
 /**
- * Choose body size so estimated CPL lands near TARGET_CPL (80–120 preferred).
- * Multi-page is fine — we do not pack to a single page.
+ * Baseline size near TARGET_CPL (80–120 preferred).
+ * Short passages may grow larger from here to fill vertical space.
  */
 export function bodySizeForTargetCpl(
   font: PdfFont,
@@ -91,7 +91,6 @@ export function bodySizeForTargetCpl(
     const cpl = estimateCpl(font, size, maxWidth);
     let score = Math.abs(cpl - TARGET_CPL);
     if (cpl >= MIN_CPL && cpl <= MAX_CPL) score -= 500;
-    // Slight preference for sizes near default when CPL is already in range.
     score += Math.abs(size - DEFAULT_BODY_SIZE) * 0.05;
     if (score < bestScore) {
       bestScore = score;
@@ -140,9 +139,22 @@ export function planSlideFit(opts: {
     return { ...fixed, fitted: false };
   }
 
-  const size = bodySizeForTargetCpl(opts.bodyFont, maxWidth);
-  const plan = measure(size);
-  return { ...plan, fitted: true };
+  // 1) CPL baseline (~100) — comfortable line length for any passage length.
+  const baseSize = bodySizeForTargetCpl(opts.bodyFont, maxWidth);
+  let best = measure(baseSize);
+
+  // 2) Short passages: grow body to fill the slide while staying on one page
+  //    and keeping CPL ≥ MIN_CPL (don't stretch past readable width).
+  if (best.pageCount === 1) {
+    for (let size = baseSize + 0.5; size <= MAX_BODY_SIZE + 1e-9; size += 0.5) {
+      const plan = measure(size);
+      if (plan.pageCount > 1) break;
+      if (plan.cpl < MIN_CPL) break;
+      best = plan;
+    }
+  }
+
+  return { ...best, fitted: true };
 }
 
 /** Split wrapped lines into page chunks (no silent drop). */

@@ -165,12 +165,12 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     containerEl.createEl("h3", { text: "PDF slide style" });
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Auto-fit targets ~80–120 characters per line (readable CPL). Multi-page is fine. Title stays a fixed small size. Markdown headings are stripped from the PDF body.",
+      text: "Auto-fit starts at ~100 CPL, then grows short citations (e.g. Psalm 23:1-4) to fill the slide while CPL stays ≥80. Long chapters stay near CPL; multi-page OK. Title stays a fixed small size.",
     });
 
     new Setting(containerEl)
-      .setName("Auto-fit (CPL)")
-      .setDesc("On by default. Sizes body text for ~100 characters per line (80–120). Multi-page OK.")
+      .setName("Auto-fit (CPL + fill)")
+      .setDesc("On by default. Comfortable line length, then expand short passages to fill vertical space.")
       .addToggle((t) =>
         t.setValue(this.plugin.settings.slideStyle.autoFit !== false).onChange(async (v) => {
           this.plugin.settings.slideStyle.autoFit = v;

@@ -25,12 +25,14 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
 };
 
 export const MIN_BODY_SIZE = 9;
-export const MAX_BODY_SIZE = 28;
+/** Allow short citations (e.g. Psalm 23:1-4) to grow and fill the slide. */
+export const MAX_BODY_SIZE = 32;
 export const DEFAULT_BODY_SIZE = 14;
 /** Fixed title size — secondary to body (~½ of former 22pt). */
 export const FIXED_TITLE_SIZE = 11;
-/** Target readable characters per line for auto-fit. */
+/** Target readable characters per line for auto-fit baseline. */
 export const TARGET_CPL = 100;
+/** Floor when growing short passages (wider glyphs → fewer CPL). */
 export const MIN_CPL = 80;
 export const MAX_CPL = 120;
 export const LINE_GAP = 1.35;
