@@ -7,6 +7,7 @@ import {
   type ParsedReference,
 } from "../util/reference";
 import { formatPassageForMarkdown } from "../util/passage-format";
+import { stripMarkdownArtifacts } from "../util/strip-md";
 import { estimateVerseCount } from "../util/verse-count";
 import type { EsvPassage } from "../esv/client";
 
@@ -72,26 +73,28 @@ export async function readChapterPassage(
   const text = await app.vault.read(file);
   const m = text.match(FRONTMATTER_RE);
   const body = m ? text.slice(m[0].length) : text;
-  const withoutFooter = body
-    .replace(/\n---\n[\s\S]*$/u, "")
-    .replace(/^#\s+.+\n+/u, "")
-    .trim();
+  const withoutFooter = stripMarkdownArtifacts(
+    body.replace(/\n---\n[\s\S]*$/u, ""),
+  );
   if (!withoutFooter) return null;
   // Reverse MD poetry blockquotes + Unicode superscripts → `[n]` for PDF.
   const passage = withoutFooter
     .split("\n")
     .map((line) => {
-      const body = line.startsWith("> ")
+      const row = line.startsWith("> ")
         ? `    ${line.slice(2)}`
         : line.startsWith(">")
           ? `    ${line.slice(1).trimStart()}`
           : line;
-      return restoreBracketVerses(body);
+      return restoreBracketVerses(row);
     })
     .join("\n");
+  // Second pass: strip any heading that survived quote/superscript restore.
+  const cleaned = stripMarkdownArtifacts(passage);
+  if (!cleaned) return null;
   const canonical =
     (m ? pick(m[1] ?? "", "canonical") : undefined) ?? parsed.chapterTitle;
-  return { path, passage, canonical };
+  return { path, passage: cleaned, canonical };
 }
 
 /**

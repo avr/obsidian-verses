@@ -157,15 +157,20 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
         }),
       );
 
+    containerEl.createEl("p", {
+      cls: "bnsi-settings-status",
+      text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). PDF is rebuilt locally from that text.",
+    });
+
     containerEl.createEl("h3", { text: "PDF slide style" });
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Auto-fit grows short citations and shrinks long ones to fill the page. If a full chapter still cannot fit at the minimum readable size, the PDF continues on more pages (no silent truncation).",
+      text: "Auto-fit targets ~80–120 characters per line (readable CPL). Multi-page is fine. Title stays a fixed small size. Markdown headings are stripped from the PDF body.",
     });
 
     new Setting(containerEl)
-      .setName("Auto-fit (expand / contract)")
-      .setDesc("On by default. PowerPoint-like sizing to fill most of the page.")
+      .setName("Auto-fit (CPL)")
+      .setDesc("On by default. Sizes body text for ~100 characters per line (80–120). Multi-page OK.")
       .addToggle((t) =>
         t.setValue(this.plugin.settings.slideStyle.autoFit !== false).onChange(async (v) => {
           this.plugin.settings.slideStyle.autoFit = v;

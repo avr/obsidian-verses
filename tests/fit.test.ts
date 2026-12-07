@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { paginateLines, planSlideFit, type FitPageGeometry } from "../src/pdf/fit";
+import {
+  bodySizeForTargetCpl,
+  estimateCpl,
+  paginateLines,
+  planSlideFit,
+  type FitPageGeometry,
+} from "../src/pdf/fit";
 import {
   DEFAULT_SLIDE_STYLE,
   FIXED_TITLE_SIZE,
-  MIN_BODY_SIZE,
+  MAX_CPL,
+  MIN_CPL,
+  TARGET_CPL,
 } from "../src/pdf/style";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../src/settings";
 
@@ -43,21 +51,32 @@ function hebrews1Passage(): string {
   return verses.join(" ");
 }
 
-describe("planSlideFit", () => {
-  it("keeps title size fixed while body grows", () => {
+describe("planSlideFit CPL", () => {
+  it("keeps title small and fixed", () => {
     const plan = planSlideFit({
       passage: "[35] Jesus wept.",
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true },
       bodyFont: fakeFont(0.45),
       geo: GEO,
     });
-    expect(plan.pageCount).toBe(1);
-    expect(plan.bodySize).toBeGreaterThan(18);
     expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
+    expect(plan.titleSize).toBe(11);
     expect(plan.fitted).toBe(true);
+    expect(plan.cpl).toBeGreaterThanOrEqual(MIN_CPL - 15);
+    expect(plan.cpl).toBeLessThanOrEqual(MAX_CPL + 15);
   });
 
-  it("fits a long chapter without dropping verses (multi-page at min if needed)", () => {
+  it("targets readable CPL instead of packing to one page", () => {
+    const maxWidth = GEO.width - GEO.marginX * 2;
+    const font = fakeFont(0.5);
+    const size = bodySizeForTargetCpl(font, maxWidth);
+    const cpl = estimateCpl(font, size, maxWidth);
+    expect(cpl).toBeGreaterThanOrEqual(MIN_CPL);
+    expect(cpl).toBeLessThanOrEqual(MAX_CPL);
+    expect(Math.abs(cpl - TARGET_CPL)).toBeLessThan(25);
+  });
+
+  it("fits a long chapter without dropping verses (multi-page OK)", () => {
     const plan = planSlideFit({
       passage: hebrews1Passage(),
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, bodyLayout: "biblical" },
@@ -71,11 +90,7 @@ describe("planSlideFit", () => {
     );
     expect(verseNums).toContain(14);
     expect(verseNums).toContain(1);
-    if (plan.pageCount === 1) {
-      expect(plan.bodySize).toBeLessThanOrEqual(18);
-    } else {
-      expect(plan.bodySize).toBe(MIN_BODY_SIZE);
-      expect(plan.pageCount).toBeGreaterThan(1);
+    if (plan.pageCount > 1) {
       const pages = paginateLines(plan.lines, plan.linesPerPage);
       expect(pages.length).toBe(plan.pageCount);
       const pagedVerses = pages.flat().flatMap((l) =>
@@ -106,7 +121,6 @@ describe("planSlideFit", () => {
     });
     const verseLines = (plan: typeof biblical) =>
       plan.lines.filter((l) => l.runs.some((r) => r.kind === "verse")).length;
-    // Verse-per-line should have more separate marker lines than biblical.
     expect(verseLines(vpl)).toBeGreaterThanOrEqual(3);
     expect(verseLines(biblical)).toBeLessThan(verseLines(vpl));
   });
@@ -118,7 +132,7 @@ describe("planSlideFit", () => {
       bodyFont: fakeFont(0.45),
       geo: GEO,
     });
-    expect(plan.bodySize).toBe(18);
+    expect(plan.bodySize).toBe(14);
     expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
     expect(plan.fitted).toBe(false);
   });

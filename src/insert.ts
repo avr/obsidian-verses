@@ -15,6 +15,7 @@ import {
   withCanonicalBook,
 } from "./util/reference";
 import { slugifyReference } from "./util/slug";
+import { stripMarkdownArtifacts } from "./util/strip-md";
 
 export interface InsertResult {
   pdfPath: string;
@@ -54,7 +55,7 @@ export async function insertScripturePassage(
   let fromMemory = false;
   let fromChapterFile = false;
 
-  // Resolve chapter text first so paths/titles always use ESV canonical book names.
+  // Resolve chapter text: memory → chapter Markdown → ESV API (API only if miss).
   let chapter: EsvPassage | undefined =
     memory.get(parsedIn.chapterQuery) ?? memory.get(query);
 
@@ -103,8 +104,9 @@ export async function insertScripturePassage(
   const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
 
+  // Never let chapter-note headings / MD chrome into the PDF body.
   const slidePassage = extractVerseRange(
-    chapter.passage,
+    stripMarkdownArtifacts(chapter.passage),
     parsed.verseStart,
     parsed.verseEnd,
   );
@@ -148,11 +150,13 @@ export async function insertScripturePassage(
   }
 
   const ms = Math.round(performance.now() - started);
-  const src = fromMemory ? "memory" : fromChapterFile ? "chapter" : "ESV";
+  const src = fromMemory
+    ? "memory"
+    : fromChapterFile
+      ? "chapter-cache"
+      : "ESV";
   const pageNote =
-    pdf.pageCount > 1
-      ? ` ${pdf.pageCount} pages (auto-fit min size; no verses dropped).`
-      : "";
+    pdf.pageCount > 1 ? ` ${pdf.pageCount} pages (CPL auto-fit; no verses dropped).` : "";
   new Notice(
     `${title} → ${pdf.path} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote} FineNotes: Insert PDF / drop.`,
   );

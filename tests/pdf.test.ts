@@ -32,8 +32,9 @@ describe("buildVerseSlidePdf", () => {
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true },
     });
     expect(short.pageCount).toBe(1);
-    expect(short.bodySize).toBeGreaterThan(18);
-    expect(short.titleSize).toBe(22);
+    expect(short.titleSize).toBe(11);
+    expect(short.bodySize).toBeGreaterThanOrEqual(9);
+    expect(short.bodySize).toBeLessThanOrEqual(28);
 
     const longPassage = Array.from({ length: 40 }, (_, i) => {
       return `[${i + 1}] This is a longer verse body for chapter stress test number ${i + 1} with wrapping words.`;
@@ -44,11 +45,11 @@ describe("buildVerseSlidePdf", () => {
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, bodyLayout: "biblical" },
     });
     expect(long.bytes.byteLength).toBeGreaterThan(1500);
-    // Dense text must not silently lose the last verses: either 1 tight page or more.
+    // Dense text must not silently lose the last verses; multi-page is OK at CPL size.
     expect(long.pageCount).toBeGreaterThanOrEqual(1);
-    if (long.pageCount > 1) {
-      expect(long.bodySize).toBeLessThanOrEqual(12);
-    }
+    expect(long.bodySize).toBeGreaterThanOrEqual(9);
+    expect(long.bodySize).toBeLessThanOrEqual(28);
+    expect(long.titleSize).toBe(11);
   });
 
   it("applies sans + title caps without error", async () => {
