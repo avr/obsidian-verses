@@ -17,12 +17,12 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 
 ## How a request works
 
-1. Parse `John 3:16` / `Romans 8:1-4` / `gal 2:20` / `Psalm 23` (aliases expand for cache lookup).
+1. Parse `John 3:16` / `Romans 8:1-4` / `romans 8 1 4` / `gal 2 20` / `Psalm 23` (spaces OK instead of `:`/`-`; aliases expand for cache lookup).
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. Write/reuse the PDF; write the chapter file if missing (governor: ≤500 verses / ≤½ book, LRU eviction).
-6. Open PDF; notice shows ms + source (`memory` / `chapter` / `ESV`).
+5. Build the PDF with **auto-fit** (expand short / shrink long; multi-page at min size if needed — no silent verse drop); write the chapter file if missing (governor: ≤500 verses / ≤½ book, LRU eviction).
+6. Open PDF; notice shows ms + source (`memory` / `chapter` / `ESV`) and page count when &gt;1.
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs.
 
@@ -74,6 +74,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | Fetch full chapter | **on** |
 | Open PDF after write | on |
 | Memory cache | 24 |
+| PDF auto-fit / font / title caps / layout / colors | on / serif / caps / biblical / warm paper |
 
 ## Develop
 

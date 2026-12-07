@@ -17,38 +17,54 @@ export interface ParsedReference {
   wholeChapter: boolean;
 }
 
+/** Short help for settings / modal (iPad-friendly formats). */
+export const REFERENCE_INPUT_HELP =
+  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23. Spaces OK instead of : and - (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+
 /**
  * Parse a user reference into book / chapter / optional verse range.
- * Supports `John 3:16`, `Romans 8:1-4`, `1 John 2:1–3`, `Psalm 23`, `gal 2:20`.
+ * Colons and hyphens are optional: `romans 8 1 4` ≡ `Romans 8:1-4`.
  * Multi-chapter spans are rejected (fetch one chapter at a time).
  */
 export function parseReference(input: string): ParsedReference | null {
   const raw = input.trim().replace(/\s+/g, " ");
   if (!raw) return null;
 
-  // Book: optional leading digit + words (Song of Solomon, etc.)
+  // Book (optional leading digit + words) then a numeric citation tail.
   const m = raw.match(
-    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d+)(?:\s*:\s*(\d+)(?:\s*[-–—]\s*(\d+))?)?$/i,
+    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d[\d\s.:\-–—]*)$/i,
   );
   if (!m) return null;
 
   const book = resolveBookName(m[1] ?? "");
-  const chapter = Number(m[2]);
-  if (!book || !Number.isFinite(chapter) || chapter < 1) return null;
+  if (!book) return null;
 
-  const verseStart = m[3] !== undefined ? Number(m[3]) : undefined;
-  const verseEnd =
-    m[4] !== undefined ? Number(m[4]) : verseStart !== undefined ? verseStart : undefined;
+  const nums = (m[2] ?? "")
+    .replace(/[.:]/g, " ")
+    .replace(/[-–—]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .map((t) => Number(t))
+    .filter((n) => Number.isFinite(n));
 
-  if (verseStart !== undefined && (!Number.isFinite(verseStart) || verseStart < 1)) {
-    return null;
-  }
-  if (
-    verseEnd !== undefined &&
-    verseStart !== undefined &&
-    (!Number.isFinite(verseEnd) || verseEnd < verseStart)
-  ) {
-    return null;
+  if (nums.length < 1 || nums.length > 3) return null;
+
+  const chapter = nums[0]!;
+  if (!Number.isFinite(chapter) || chapter < 1) return null;
+
+  let verseStart: number | undefined;
+  let verseEnd: number | undefined;
+  if (nums.length >= 2) {
+    verseStart = nums[1];
+    if (!Number.isFinite(verseStart) || verseStart! < 1) return null;
+    verseEnd = nums.length === 3 ? nums[2] : verseStart;
+    if (
+      verseEnd === undefined ||
+      !Number.isFinite(verseEnd) ||
+      verseEnd < verseStart!
+    ) {
+      return null;
+    }
   }
 
   const chapterTitle = `${book} ${chapter}`;

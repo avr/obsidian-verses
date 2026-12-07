@@ -8,6 +8,7 @@ import {
   setEsvApiKey,
   toSecretId,
 } from "../secrets";
+import { REFERENCE_INPUT_HELP } from "../util/reference";
 import { ApiKeyModal } from "./api-key-modal";
 
 export class ScriptureInsertSettingTab extends PluginSettingTab {
@@ -87,6 +88,11 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     void this.refreshKeyStatus(keyRow);
 
+    containerEl.createEl("p", {
+      cls: "bnsi-settings-status",
+      text: REFERENCE_INPUT_HELP,
+    });
+
     new Setting(containerEl)
       .setName("PDF folder")
       .setDesc(
@@ -149,6 +155,102 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
           this.plugin.settings.openPdfAfterWrite = v;
           await this.plugin.saveSettings();
         }),
+      );
+
+    containerEl.createEl("h3", { text: "PDF slide style" });
+    containerEl.createEl("p", {
+      cls: "bnsi-settings-status",
+      text: "Auto-fit grows short citations and shrinks long ones to fill the page. If a full chapter still cannot fit at the minimum readable size, the PDF continues on more pages (no silent truncation).",
+    });
+
+    new Setting(containerEl)
+      .setName("Auto-fit (expand / contract)")
+      .setDesc("On by default. PowerPoint-like sizing to fill most of the page.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.slideStyle.autoFit !== false).onChange(async (v) => {
+          this.plugin.settings.slideStyle.autoFit = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Font")
+      .setDesc("Body and title family for the PDF.")
+      .addDropdown((d) =>
+        d
+          .addOption("serif", "Serif (Times)")
+          .addOption("sans", "Sans (Helvetica)")
+          .setValue(this.plugin.settings.slideStyle.fontFamily)
+          .onChange(async (v) => {
+            this.plugin.settings.slideStyle.fontFamily =
+              v === "sans" ? "sans" : "serif";
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Title all caps")
+      .setDesc("LATB-like uppercase title (e.g. GALATIANS 2:20).")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.slideStyle.titleAllCaps !== false).onChange(async (v) => {
+          this.plugin.settings.slideStyle.titleAllCaps = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Body layout")
+      .setDesc(
+        "Biblical keeps ESV line breaks (poetry / OT quote lines). Verse-per-line forces one verse block per start. Paragraph flows as prose.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("biblical", "Biblical (poetry / quotes)")
+          .addOption("verse-per-line", "Verse per line")
+          .addOption("paragraph", "Paragraph")
+          .setValue(this.plugin.settings.slideStyle.bodyLayout)
+          .onChange(async (v) => {
+            if (v === "verse-per-line" || v === "paragraph" || v === "biblical") {
+              this.plugin.settings.slideStyle.bodyLayout = v;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Background color")
+      .setDesc("Hex color for the PDF page (default warm paper #f7f4ef).")
+      .addText((text) =>
+        text
+          .setPlaceholder("#f7f4ef")
+          .setValue(this.plugin.settings.slideStyle.backgroundColor)
+          .onChange(async (v) => {
+            const t = v.trim();
+            if (/^#?[0-9a-fA-F]{6}$/.test(t)) {
+              this.plugin.settings.slideStyle.backgroundColor = t.startsWith("#")
+                ? t
+                : `#${t}`;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Text color")
+      .setDesc("Hex color for title and body (default #1a1a1a).")
+      .addText((text) =>
+        text
+          .setPlaceholder("#1a1a1a")
+          .setValue(this.plugin.settings.slideStyle.textColor)
+          .onChange(async (v) => {
+            const t = v.trim();
+            if (/^#?[0-9a-fA-F]{6}$/.test(t)) {
+              this.plugin.settings.slideStyle.textColor = t.startsWith("#")
+                ? t
+                : `#${t}`;
+              await this.plugin.saveSettings();
+            }
+          }),
       );
 
     new Setting(containerEl)

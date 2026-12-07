@@ -1,11 +1,29 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { ESV_ATTRIBUTION } from "../util/attribution";
+import { paginateLines, planSlideFit, type FitPageGeometry } from "./fit";
+import { sanitizePdfText, wrapText } from "./layout";
+import {
+  DEFAULT_SLIDE_STYLE,
+  FOOTER_SIZE,
+  LINE_GAP,
+  normalizeSlideStyle,
+  parseHexColor,
+  type SlideStyle,
+} from "./style";
 
 export interface SlidePdfInput {
   canonical: string;
   passage: string;
   /** Landscape letter-ish for note room; default true. */
   landscape?: boolean;
+  style?: Partial<SlideStyle>;
+}
+
+export interface SlidePdfResult {
+  bytes: Uint8Array;
+  pageCount: number;
+  bodySize: number;
+  fitted: boolean;
 }
 
 const PAGE_W = 792; // landscape letter
@@ -13,40 +31,147 @@ const PAGE_H = 612;
 const MARGIN_X = 56;
 const MARGIN_TOP = 48;
 const MARGIN_BOTTOM = 72;
-const TITLE_SIZE = 22;
-const BODY_SIZE = 18;
-const FOOTER_SIZE = 8;
-const LINE_GAP = 1.55;
+const FOOTER_RESERVE = 36;
 
-const PAPER = rgb(247 / 255, 244 / 255, 239 / 255);
-const INK = rgb(26 / 255, 26 / 255, 26 / 255);
+const FALLBACK_PAPER = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
+const FALLBACK_INK = { r: 26 / 255, g: 26 / 255, b: 26 / 255 };
 const RULE = rgb(200 / 255, 192 / 255, 180 / 255);
 const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
 
-/** Build a one-page LATB-style PDF (serif, warm paper, attribution footer). */
-export async function buildVerseSlidePdf(input: SlidePdfInput): Promise<Uint8Array> {
+/**
+ * Build a LATB-style verse PDF.
+ * Auto-fit grows/shrinks body text to fill the page; if a chapter still cannot
+ * fit at the minimum readable size, pages continue (multi-page) — never silent
+ * truncation of later verses.
+ */
+export async function buildVerseSlidePdf(
+  input: SlidePdfInput,
+): Promise<Uint8Array> {
+  const result = await buildVerseSlidePdfDetailed(input);
+  return result.bytes;
+}
+
+export async function buildVerseSlidePdfDetailed(
+  input: SlidePdfInput,
+): Promise<SlidePdfResult> {
+  const style = normalizeSlideStyle(input.style ?? DEFAULT_SLIDE_STYLE);
   const landscape = input.landscape !== false;
   const width = landscape ? PAGE_W : PAGE_H;
   const height = landscape ? PAGE_H : PAGE_W;
 
   const doc = await PDFDocument.create();
-  const page = doc.addPage([width, height]);
   const serif = await doc.embedFont(StandardFonts.TimesRoman);
   const serifBold = await doc.embedFont(StandardFonts.TimesRomanBold);
   const sans = await doc.embedFont(StandardFonts.Helvetica);
+  const sansBold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-  page.drawRectangle({ x: 0, y: 0, width, height, color: PAPER });
+  const bodyFont = style.fontFamily === "sans" ? sans : serif;
+  const titleFont = style.fontFamily === "sans" ? sansBold : serifBold;
+  const footerFont = sans;
 
-  const title = sanitizePdfText(input.canonical);
-  page.drawText(title, {
-    x: MARGIN_X,
-    y: height - MARGIN_TOP - TITLE_SIZE,
-    size: TITLE_SIZE,
-    font: serifBold,
-    color: INK,
+  const geo: FitPageGeometry = {
+    width,
+    height,
+    marginX: MARGIN_X,
+    marginTop: MARGIN_TOP,
+    marginBottom: MARGIN_BOTTOM,
+    footerReserve: FOOTER_RESERVE,
+  };
+
+  const plan = planSlideFit({
+    passage: input.passage,
+    style,
+    bodyFont,
+    geo,
+  });
+  const pages = paginateLines(plan.lines, plan.linesPerPage);
+
+  const paper = parseHexColor(style.backgroundColor, FALLBACK_PAPER);
+  const ink = parseHexColor(style.textColor, FALLBACK_INK);
+  const paperRgb = rgb(paper.r, paper.g, paper.b);
+  const inkRgb = rgb(ink.r, ink.g, ink.b);
+
+  let title = sanitizePdfText(input.canonical);
+  if (style.titleAllCaps) title = title.toUpperCase();
+
+  const maxWidth = width - MARGIN_X * 2;
+  const lineHeight = plan.bodySize * LINE_GAP;
+
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+    const page = doc.addPage([width, height]);
+    drawPageChrome({
+      page,
+      width,
+      height,
+      title:
+        pages.length > 1 ? `${title}  (${pageIndex + 1}/${pages.length})` : title,
+      titleSize: plan.titleSize,
+      titleFont,
+      paperRgb,
+      inkRgb,
+      footerFont,
+      maxWidth,
+    });
+
+    const ruleY = height - MARGIN_TOP - plan.titleSize - 14;
+    const bodyTop = ruleY - 28;
+    let y = bodyTop;
+    const bodyBottom = MARGIN_BOTTOM + FOOTER_RESERVE;
+
+    for (const line of pages[pageIndex]!) {
+      if (y - lineHeight < bodyBottom) break;
+      if (line !== "") {
+        page.drawText(line, {
+          x: MARGIN_X,
+          y: y - plan.bodySize,
+          size: plan.bodySize,
+          font: bodyFont,
+          color: inkRgb,
+        });
+      }
+      y -= lineHeight;
+    }
+  }
+
+  const bytes = await doc.save();
+  return {
+    bytes,
+    pageCount: pages.length,
+    bodySize: plan.bodySize,
+    fitted: plan.fitted,
+  };
+}
+
+function drawPageChrome(opts: {
+  page: PDFPage;
+  width: number;
+  height: number;
+  title: string;
+  titleSize: number;
+  titleFont: PDFFont;
+  paperRgb: ReturnType<typeof rgb>;
+  inkRgb: ReturnType<typeof rgb>;
+  footerFont: PDFFont;
+  maxWidth: number;
+}): void {
+  const { page, width, height } = opts;
+  page.drawRectangle({
+    x: 0,
+    y: 0,
+    width,
+    height,
+    color: opts.paperRgb,
   });
 
-  const ruleY = height - MARGIN_TOP - TITLE_SIZE - 14;
+  page.drawText(opts.title, {
+    x: MARGIN_X,
+    y: height - MARGIN_TOP - opts.titleSize,
+    size: opts.titleSize,
+    font: opts.titleFont,
+    color: opts.inkRgb,
+  });
+
+  const ruleY = height - MARGIN_TOP - opts.titleSize - 14;
   page.drawLine({
     start: { x: MARGIN_X, y: ruleY },
     end: { x: width - MARGIN_X, y: ruleY },
@@ -54,25 +179,12 @@ export async function buildVerseSlidePdf(input: SlidePdfInput): Promise<Uint8Arr
     color: RULE,
   });
 
-  const maxWidth = width - MARGIN_X * 2;
-  const bodyTop = ruleY - 28;
-  const bodyBottom = MARGIN_BOTTOM + 36;
-  const lines = wrapText(sanitizePdfText(input.passage), serif, BODY_SIZE, maxWidth);
-  const lineHeight = BODY_SIZE * LINE_GAP;
-  let y = bodyTop;
-  for (const line of lines) {
-    if (y - lineHeight < bodyBottom) break;
-    page.drawText(line, {
-      x: MARGIN_X,
-      y: y - BODY_SIZE,
-      size: BODY_SIZE,
-      font: serif,
-      color: INK,
-    });
-    y -= lineHeight;
-  }
-
-  const footerLines = wrapText(ESV_ATTRIBUTION, sans, FOOTER_SIZE, maxWidth);
+  const footerLines = wrapText(
+    ESV_ATTRIBUTION,
+    opts.footerFont,
+    FOOTER_SIZE,
+    opts.maxWidth,
+  );
   const footerTop = MARGIN_BOTTOM - 8;
   page.drawLine({
     start: { x: MARGIN_X, y: footerTop + 18 },
@@ -86,76 +198,9 @@ export async function buildVerseSlidePdf(input: SlidePdfInput): Promise<Uint8Arr
       x: MARGIN_X,
       y: fy - FOOTER_SIZE,
       size: FOOTER_SIZE,
-      font: sans,
+      font: opts.footerFont,
       color: MUTED,
     });
     fy -= FOOTER_SIZE * 1.35;
   }
-
-  return doc.save();
-}
-
-function sanitizePdfText(s: string): string {
-  // WinAnsi-safe-ish: drop characters StandardFonts can't encode.
-  return s
-    .replace(/\u2013|\u2014/g, "-")
-    .replace(/\u2018|\u2019/g, "'")
-    .replace(/\u201C|\u201D/g, '"')
-    .replace(/\u2026/g, "...")
-    .replace(/\u00A0/g, " ")
-    .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, "");
-}
-
-function wrapText(
-  text: string,
-  font: { widthOfTextAtSize: (t: string, s: number) => number },
-  size: number,
-  maxWidth: number,
-): string[] {
-  const paragraphs = text.replace(/\r\n/g, "\n").split("\n");
-  const out: string[] = [];
-  for (const para of paragraphs) {
-    if (para.trim() === "") {
-      out.push("");
-      continue;
-    }
-    const words = para.split(/\s+/).filter(Boolean);
-    let line = "";
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) <= maxWidth) {
-        line = next;
-      } else {
-        if (line) out.push(line);
-        if (font.widthOfTextAtSize(word, size) > maxWidth) {
-          out.push(...hardWrap(word, font, size, maxWidth));
-          line = "";
-        } else {
-          line = word;
-        }
-      }
-    }
-    if (line) out.push(line);
-  }
-  return out;
-}
-
-function hardWrap(
-  word: string,
-  font: { widthOfTextAtSize: (t: string, s: number) => number },
-  size: number,
-  maxWidth: number,
-): string[] {
-  const chunks: string[] = [];
-  let cur = "";
-  for (const ch of word) {
-    const next = cur + ch;
-    if (font.widthOfTextAtSize(next, size) <= maxWidth) cur = next;
-    else {
-      if (cur) chunks.push(cur);
-      cur = ch;
-    }
-  }
-  if (cur) chunks.push(cur);
-  return chunks;
 }

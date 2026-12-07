@@ -3,7 +3,7 @@ import { PassageMemoryCache } from "./cache/memory";
 import { getLastVersePdfPath, insertScripturePassage } from "./insert";
 import {
   DEFAULT_SECRET_ID,
-  DEFAULT_SETTINGS,
+  normalizeSettings,
   type ScriptureInsertSettings,
 } from "./settings";
 import { isValidSecretId, toSecretId } from "./secrets";
@@ -109,9 +109,7 @@ export default class ObsidianVersesPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign(
-      {},
-      DEFAULT_SETTINGS,
+    this.settings = normalizeSettings(
       (await this.loadData()) as Partial<ScriptureInsertSettings>,
     );
     // Migrate older default chapter roots → Bibles/ESV.
@@ -120,12 +118,6 @@ export default class ObsidianVersesPlugin extends Plugin {
       this.settings.verseNotesFolder === "ESV"
     ) {
       this.settings.verseNotesFolder = "Bibles/ESV";
-    }
-    if (this.settings.fetchFullChapter === undefined) {
-      this.settings.fetchFullChapter = true;
-    }
-    if (typeof this.settings.esvApiKeyLocal !== "string") {
-      this.settings.esvApiKeyLocal = "";
     }
     // SecretStorage rejects names with spaces/uppercase ("ESV API Key" → invalid).
     if (!isValidSecretId(this.settings.esvSecretName)) {

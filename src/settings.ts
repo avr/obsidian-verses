@@ -1,3 +1,9 @@
+import {
+  DEFAULT_SLIDE_STYLE,
+  normalizeSlideStyle,
+  type SlideStyle,
+} from "./pdf/style";
+
 export const DEFAULT_SECRET_ID = "esv-api-key";
 
 export interface ScriptureInsertSettings {
@@ -29,6 +35,8 @@ export interface ScriptureInsertSettings {
   openPdfAfterWrite: boolean;
   /** Keep last N successful fetches in memory (repeat refs skip network). */
   memoryCacheSize: number;
+  /** LATB PDF appearance. */
+  slideStyle: SlideStyle;
 }
 
 export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
@@ -40,7 +48,23 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   fetchFullChapter: true,
   openPdfAfterWrite: true,
   memoryCacheSize: 24,
+  slideStyle: { ...DEFAULT_SLIDE_STYLE },
 };
+
+export function normalizeSettings(
+  partial: Partial<ScriptureInsertSettings> | null | undefined,
+): ScriptureInsertSettings {
+  const merged = {
+    ...DEFAULT_SETTINGS,
+    ...(partial ?? {}),
+  };
+  merged.slideStyle = normalizeSlideStyle(
+    (partial?.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
+  );
+  return merged;
+}
 
 /** Crossway free-API local-store caps. */
 export const ESV_CACHE_MAX_VERSES = 500;
+
+export type { SlideStyle };

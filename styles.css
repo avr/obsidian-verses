@@ -9,7 +9,37 @@
   font-size: 0.85em;
 }
 
-.bnsi-settings-status {
-  font-family: var(--font-monospace);
+.bnsi-ref-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0.5em 0 0.75em;
+}
+
+.bnsi-ref-chips-label {
+  opacity: 0.7;
   font-size: 0.85em;
+  margin-right: 0.25em;
+}
+
+.bnsi-ref-chip {
+  min-width: 2.4em;
+  min-height: 2.4em;
+  padding: 0.35em 0.7em;
+  font-size: 1.15em;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
+
+.bnsi-ref-chip:active {
+  background: var(--background-modifier-hover);
+}
+
+.bnsi-settings-status {
+  font-size: 0.85em;
+  opacity: 0.85;
 }

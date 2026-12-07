@@ -38,6 +38,33 @@ describe("parseReference", () => {
     });
   });
 
+  it("accepts iPad-friendly spaces instead of : and -", () => {
+    expect(parseReference("romans 8 1-4")).toMatchObject({
+      book: "Romans",
+      chapter: 8,
+      verseStart: 1,
+      verseEnd: 4,
+    });
+    expect(parseReference("romans 8 1 4")).toMatchObject({
+      book: "Romans",
+      chapter: 8,
+      verseStart: 1,
+      verseEnd: 4,
+    });
+    expect(parseReference("gal 2 20")).toMatchObject({
+      book: "Galatians",
+      chapter: 2,
+      verseStart: 20,
+      verseEnd: 20,
+    });
+    expect(parseReference("John 3 16")).toMatchObject({
+      book: "John",
+      chapter: 3,
+      verseStart: 16,
+      verseEnd: 16,
+    });
+  });
+
   it("rejects empty / garbage", () => {
     expect(parseReference("")).toBeNull();
     expect(parseReference("not a ref")).toBeNull();

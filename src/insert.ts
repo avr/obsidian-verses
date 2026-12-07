@@ -5,7 +5,7 @@ import {
   writeCappedChapterNote,
 } from "./cache/verse-notes";
 import { EsvApiError, fetchEsvPassage, type EsvPassage } from "./esv/client";
-import { buildVerseSlidePdf } from "./pdf/slide";
+import { buildVerseSlidePdfDetailed } from "./pdf/slide";
 import { getEsvApiKey } from "./secrets";
 import type { ScriptureInsertSettings } from "./settings";
 import {
@@ -24,6 +24,7 @@ export interface InsertResult {
   fromChapterFile: boolean;
   ms: number;
   canonical: string;
+  pdfPageCount?: number;
 }
 
 /** Last successful PDF path (for FineNotes handoff helpers). */
@@ -51,7 +52,6 @@ export async function insertScripturePassage(
   }
 
   let fromMemory = false;
-  let fromVaultPdf = false;
   let fromChapterFile = false;
 
   // Resolve chapter text first so paths/titles always use ESV canonical book names.
@@ -103,25 +103,6 @@ export async function insertScripturePassage(
   const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
 
-  // Fast path only after we know the canonical title (avoids gal-2-20.pdf).
-  const existingPdf = await findPdf(app, settings.pdfFolder, title);
-  if (existingPdf) {
-    fromVaultPdf = true;
-    lastPdfPath = existingPdf;
-    if (settings.openPdfAfterWrite) await openPdf(app, existingPdf);
-    new Notice(
-      `PDF ready (cached): ${existingPdf} — FineNotes: Insert PDF / drop (or copy path command).`,
-    );
-    return {
-      pdfPath: existingPdf,
-      fromMemory,
-      fromVaultPdf: true,
-      fromChapterFile,
-      ms: Math.round(performance.now() - started),
-      canonical: title,
-    };
-  }
-
   const slidePassage = extractVerseRange(
     chapter.passage,
     parsed.verseStart,
@@ -134,8 +115,9 @@ export async function insertScripturePassage(
     fetchedAt: chapter.fetchedAt,
   };
 
-  const pdfPath = await writeOrReusePdf(app, settings.pdfFolder, slide);
-  lastPdfPath = pdfPath;
+  // Always regenerate so auto-fit / style settings apply (local PDF build is cheap).
+  const pdf = await writePdf(app, settings, slide);
+  lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
@@ -162,57 +144,70 @@ export async function insertScripturePassage(
   }
 
   if (settings.openPdfAfterWrite) {
-    await openPdf(app, pdfPath);
+    await openPdf(app, pdf.path);
   }
 
   const ms = Math.round(performance.now() - started);
-  const src = fromMemory
-    ? "memory"
-    : fromChapterFile
-      ? "chapter"
-      : fromVaultPdf
-        ? "vault"
-        : "ESV";
+  const src = fromMemory ? "memory" : fromChapterFile ? "chapter" : "ESV";
+  const pageNote =
+    pdf.pageCount > 1
+      ? ` ${pdf.pageCount} pages (auto-fit min size; no verses dropped).`
+      : "";
   new Notice(
-    `${title} → ${pdfPath} (${ms}ms, ${src}). FineNotes: Insert PDF / drop.`,
+    `${title} → ${pdf.path} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote} FineNotes: Insert PDF / drop.`,
   );
 
   return {
-    pdfPath,
+    pdfPath: pdf.path,
     notePath,
     fromMemory,
-    fromVaultPdf,
+    fromVaultPdf: pdf.reused,
     fromChapterFile,
     ms,
     canonical: title,
+    pdfPageCount: pdf.pageCount,
   };
 }
 
-async function findPdf(app: App, folder: string, ref: string): Promise<string | null> {
-  const path = normalizePath(`${folder}/${slugifyReference(ref)}.pdf`);
-  const f = app.vault.getAbstractFileByPath(path);
-  return f instanceof TFile ? path : null;
-}
-
-async function writeOrReusePdf(
+async function writePdf(
   app: App,
-  folder: string,
+  settings: ScriptureInsertSettings,
   passage: EsvPassage,
-): Promise<string> {
-  const dir = normalizePath(folder);
+): Promise<{
+  path: string;
+  pageCount: number;
+  bodySize: number;
+  reused: boolean;
+}> {
+  const dir = normalizePath(settings.pdfFolder);
   await ensureFolder(app, dir);
-  const path = normalizePath(`${dir}/${slugifyReference(passage.canonical)}.pdf`);
-  const existing = app.vault.getAbstractFileByPath(path);
-  if (existing instanceof TFile) return path;
-
-  const bytes = await buildVerseSlidePdf({
+  const path = normalizePath(
+    `${dir}/${slugifyReference(passage.canonical)}.pdf`,
+  );
+  const detailed = await buildVerseSlidePdfDetailed({
     canonical: passage.canonical,
     passage: passage.passage,
+    style: settings.slideStyle,
   });
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
+  const copy = new Uint8Array(detailed.bytes.byteLength);
+  copy.set(detailed.bytes);
+  const existing = app.vault.getAbstractFileByPath(path);
+  if (existing instanceof TFile) {
+    await app.vault.modifyBinary(existing, copy.buffer);
+    return {
+      path,
+      pageCount: detailed.pageCount,
+      bodySize: detailed.bodySize,
+      reused: true,
+    };
+  }
   await app.vault.createBinary(path, copy.buffer);
-  return path;
+  return {
+    path,
+    pageCount: detailed.pageCount,
+    bodySize: detailed.bodySize,
+    reused: false,
+  };
 }
 
 async function openPdf(app: App, path: string): Promise<void> {
