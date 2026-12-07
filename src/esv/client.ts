@@ -1,5 +1,10 @@
 import { parseEsvHtmlCrossrefs, type EsvCrossref } from "./crossrefs";
 import { splitEsvFootnotes, type EsvFootnote } from "./footnotes";
+import {
+  parseEsvHtmlToLines,
+  shapedLinesToPassage,
+} from "./poetry-html";
+import type { FormattedLine } from "../util/passage-format";
 
 export interface EsvPassage {
   query: string;
@@ -9,6 +14,11 @@ export interface EsvPassage {
   footnotes: EsvFootnote[];
   /** From HTML endpoint when available; empty if omitted. */
   crossrefs: EsvCrossref[];
+  /**
+   * When poetry fidelity is on and HTML parsed, shaped line/indent structure.
+   * Absent for text-approx mode or cache hits without nested `>>`.
+   */
+  shapedLines?: FormattedLine[];
   fetchedAt: number;
 }
 
@@ -16,8 +26,13 @@ export interface EsvFetchOptions {
   apiKey: string;
   query: string;
   fetchImpl?: typeof fetch;
-  /** When false, skip the HTML crossref request (tests / offline). Default true. */
-  fetchCrossrefs?: boolean;
+  /** When false, skip HTML (tests). Default true. */
+  fetchHtml?: boolean;
+  /**
+   * Parse HTML `line` / `indent line` into shapedLines and prefer that body.
+   * Default false — text-endpoint space approximation.
+   */
+  poetryFidelity?: boolean;
 }
 
 const ESV_TEXT = "https://api.esv.org/v3/passage/text/";
@@ -43,7 +58,6 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
   url.searchParams.set("include-passage-references", "false");
   url.searchParams.set("include-verse-numbers", "true");
   url.searchParams.set("include-first-verse-numbers", "true");
-  // Footnotes → markdown-webp `[^ref_n]` (text endpoint; no crossrefs here).
   url.searchParams.set("include-footnotes", "true");
   url.searchParams.set("include-footnote-body", "true");
   url.searchParams.set("include-headings", "false");
@@ -98,30 +112,56 @@ export async function fetchEsvPassage(opts: EsvFetchOptions): Promise<EsvPassage
   const { body, footnotes } = splitEsvFootnotes(rawPassage.trim());
 
   let crossrefs: EsvCrossref[] = [];
-  if (opts.fetchCrossrefs !== false) {
-    crossrefs = await fetchCrossrefsQuietly({
+  let shapedLines: FormattedLine[] | undefined;
+  let passage = body;
+
+  if (opts.fetchHtml !== false) {
+    const html = await fetchHtmlQuietly({
       apiKey: opts.apiKey,
       query: q,
       fetchImpl,
+      includeCrossrefs: true,
+      includeSubheadings: opts.poetryFidelity === true,
     });
+    if (html) {
+      crossrefs = parseEsvHtmlCrossrefs(html);
+      if (opts.poetryFidelity) {
+        const lines = parseEsvHtmlToLines(html);
+        const hasPoetry = lines.some((l) => l.indent > 0) || looksLikePoetryBlock(html);
+        if (lines.length && hasPoetry) {
+          shapedLines = lines;
+          passage = shapedLinesToPassage(lines);
+        }
+      }
+    }
   }
 
   return {
     query: q,
     canonical,
-    passage: body,
+    passage,
     footnotes,
     crossrefs,
+    shapedLines,
     fetchedAt: Date.now(),
   };
 }
 
-/** Best-effort HTML crossrefs; never fails the text fetch. */
-async function fetchCrossrefsQuietly(opts: {
+function looksLikePoetryBlock(html: string): boolean {
+  return (
+    /\bblock-indent\b/i.test(html) ||
+    /\bbegin-line-group\b/i.test(html) ||
+    /\bclass="[^"]*\bline\b/i.test(html)
+  );
+}
+
+async function fetchHtmlQuietly(opts: {
   apiKey: string;
   query: string;
   fetchImpl: typeof fetch;
-}): Promise<EsvCrossref[]> {
+  includeCrossrefs: boolean;
+  includeSubheadings: boolean;
+}): Promise<string | null> {
   try {
     const url = new URL(ESV_HTML);
     url.searchParams.set("q", opts.query);
@@ -134,10 +174,17 @@ async function fetchCrossrefsQuietly(opts: {
     url.searchParams.set("include-short-copyright", "false");
     url.searchParams.set("include-copyright", "false");
     url.searchParams.set("include-audio-link", "false");
-    url.searchParams.set("include-crossrefs", "true");
+    url.searchParams.set(
+      "include-crossrefs",
+      opts.includeCrossrefs ? "true" : "false",
+    );
     url.searchParams.set("include-chapter-numbers", "false");
     url.searchParams.set("include-book-titles", "false");
-    url.searchParams.set("include-subheadings", "false");
+    // Psalm titles / speakers help poetry chapters when fidelity is on.
+    url.searchParams.set(
+      "include-subheadings",
+      opts.includeSubheadings ? "true" : "false",
+    );
 
     const res = await opts.fetchImpl(url.toString(), {
       method: "GET",
@@ -146,12 +193,10 @@ async function fetchCrossrefsQuietly(opts: {
         Accept: "application/json",
       },
     });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = (await res.json()) as { passages?: string[] };
-    const html = data.passages?.[0] ?? "";
-    if (!html) return [];
-    return parseEsvHtmlCrossrefs(html);
+    return data.passages?.[0] ?? null;
   } catch {
-    return [];
+    return null;
   }
 }

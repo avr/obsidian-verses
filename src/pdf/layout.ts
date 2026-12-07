@@ -154,8 +154,15 @@ export function wrapPassageForPdf(
   font: PdfFont,
   size: number,
   maxWidth: number,
+  shapedLines?: FormattedLine[],
 ): WrappedLine[] {
-  const prepared = linesForLayout(sanitizePdfText(passage), layout);
+  const prepared =
+    shapedLines?.length ?
+      shapedLines.map((l) => ({
+        text: sanitizePdfText(l.text),
+        indent: l.indent,
+      }))
+    : linesForLayout(sanitizePdfText(passage), layout);
   const out: WrappedLine[] = [];
   for (const line of prepared) {
     if (line.text === "") {

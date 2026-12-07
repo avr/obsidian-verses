@@ -74,6 +74,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | Chapter notes root | `Bibles/ESV` |
 | Write chapter Markdown | on |
 | Fetch full chapter | **on** |
+| Poetry layout fidelity | **off** (text-API approximation; on = ESV HTML `line` / `indent-line` for MD + PDF) |
 | Open PDF after write | on |
 | Memory cache | 24 |
 | PDF auto-fit / font / title caps / layout / colors | on / serif / caps / biblical / warm paper |

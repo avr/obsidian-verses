@@ -16,6 +16,7 @@ import {
 } from "./util/reference";
 import { slugifyReference } from "./util/slug";
 import { stripFootnotesForPdf } from "./esv/footnotes";
+import { extractShapedVerseRange } from "./esv/poetry-html";
 import { stripMarkdownArtifacts } from "./util/strip-md";
 
 export interface InsertResult {
@@ -55,6 +56,7 @@ export async function insertScripturePassage(
 
   let fromMemory = false;
   let fromChapterFile = false;
+  const wantFidelity = settings.poetryFidelity === true;
 
   // Resolve chapter text: memory → chapter Markdown → ESV API (API only if miss).
   let chapter: EsvPassage | undefined =
@@ -78,10 +80,18 @@ export async function insertScripturePassage(
         passage: cached.passage,
         footnotes: [],
         crossrefs: [],
+        shapedLines: cached.shapedLines,
         fetchedAt: Date.now(),
       };
       memory.put(chapter);
     }
+  }
+
+  // Poetry fidelity needs HTML-shaped lines; refetch if cache/memory lacks them.
+  if (wantFidelity && chapter && !chapter.shapedLines?.length) {
+    chapter = undefined;
+    fromMemory = false;
+    fromChapterFile = false;
   }
 
   if (!chapter) {
@@ -94,7 +104,11 @@ export async function insertScripturePassage(
     const fetchQuery =
       settings.fetchFullChapter !== false ? parsedIn.chapterQuery : query;
     try {
-      chapter = await fetchEsvPassage({ apiKey, query: fetchQuery });
+      chapter = await fetchEsvPassage({
+        apiKey,
+        query: fetchQuery,
+        poetryFidelity: wantFidelity,
+      });
     } catch (e) {
       if (e instanceof EsvApiError) throw e;
       throw new Error(e instanceof Error ? e.message : "ESV fetch failed.");
@@ -113,12 +127,20 @@ export async function insertScripturePassage(
     parsed.verseStart,
     parsed.verseEnd,
   );
+  const slideShaped = chapter.shapedLines?.length
+    ? extractShapedVerseRange(
+        chapter.shapedLines,
+        parsed.verseStart,
+        parsed.verseEnd,
+      )
+    : undefined;
   const slide: EsvPassage = {
     query,
     canonical: title,
     passage: slidePassage,
     footnotes: [],
     crossrefs: [],
+    shapedLines: slideShaped,
     fetchedAt: chapter.fetchedAt,
   };
 
@@ -136,6 +158,7 @@ export async function insertScripturePassage(
         ...chapter,
         query: parsed.chapterQuery,
         canonical: `${parsed.book} ${parsed.chapter}`,
+        shapedLines: wantFidelity ? chapter.shapedLines : undefined,
       },
     );
     if (note.skipped) {
@@ -197,6 +220,7 @@ async function writePdf(
     canonical: passage.canonical,
     passage: passage.passage,
     style: settings.slideStyle,
+    shapedLines: passage.shapedLines,
   });
   const copy = new Uint8Array(detailed.bytes.byteLength);
   copy.set(detailed.bytes);

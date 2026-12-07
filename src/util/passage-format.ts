@@ -5,6 +5,7 @@ import {
   formatFootnoteDefinitions,
   toLocalBibleRefFootnoteMarks,
 } from "../esv/footnotes";
+import { formatShapedLinesForMarkdown } from "../esv/poetry-html";
 import { toLocalBibleRefVerseMarks } from "./verse-marks";
 
 /**
@@ -107,11 +108,14 @@ export interface FormatMarkdownOptions {
   chapter?: number;
   footnotes?: EsvFootnote[];
   crossrefs?: EsvCrossref[];
+  /** HTML poetry fidelity lines (`>` / `>>` / `>>>`). */
+  shapedLines?: FormattedLine[];
 }
 
 /**
  * Local Bible Ref / markdown-webp chapter body.
  * Spec examples: Romans 8 (prose + quote block), Psalms 18 (all `>` poetry).
+ * With shapedLines: esv.org-style half-line indents as nested blockquotes.
  */
 export function formatPassageForMarkdown(
   raw: string,
@@ -122,42 +126,57 @@ export function formatPassageForMarkdown(
       ? { chapter: chapterOrOpts }
       : (chapterOrOpts ?? {});
   const footnotes = opts.footnotes ?? [];
-  const withFootnoteMarks = toLocalBibleRefFootnoteMarks(raw, footnotes);
 
-  const lines = linesForBiblical(withFootnoteMarks);
-  const mostlyPoetry =
-    lines.filter((l) => l.text).length > 0 &&
-    lines.filter((l) => l.text && l.indent > 0).length >=
-      lines.filter((l) => l.text).length * 0.75;
+  let md: string;
+  if (opts.shapedLines?.length) {
+    const marked = opts.shapedLines.map((l) => ({
+      ...l,
+      text: l.text
+        ? toLocalBibleRefFootnoteMarks(l.text, footnotes)
+        : l.text,
+    }));
+    md = formatShapedLinesForMarkdown(
+      marked,
+      opts.chapter,
+      toLocalBibleRefVerseMarks,
+    );
+  } else {
+    const withFootnoteMarks = toLocalBibleRefFootnoteMarks(raw, footnotes);
+    const lines = linesForBiblical(withFootnoteMarks);
+    const mostlyPoetry =
+      lines.filter((l) => l.text).length > 0 &&
+      lines.filter((l) => l.text && l.indent > 0).length >=
+        lines.filter((l) => l.text).length * 0.75;
 
-  const out: string[] = [];
-  let para: string[] = [];
+    const out: string[] = [];
+    let para: string[] = [];
 
-  const flushPara = () => {
-    if (para.length === 0) return;
-    const text = toLocalBibleRefVerseMarks(para.join(" "));
-    out.push(mostlyPoetry ? `> ${text}` : text);
-    para = [];
-  };
+    const flushPara = () => {
+      if (para.length === 0) return;
+      const text = toLocalBibleRefVerseMarks(para.join(" "));
+      out.push(mostlyPoetry ? `> ${text}` : text);
+      para = [];
+    };
 
-  for (const line of lines) {
-    if (line.text === "") {
-      flushPara();
-      if (out.length && out[out.length - 1] !== "") out.push("");
-      continue;
+    for (const line of lines) {
+      if (line.text === "") {
+        flushPara();
+        if (out.length && out[out.length - 1] !== "") out.push("");
+        continue;
+      }
+      if (line.indent > 0 || mostlyPoetry) {
+        flushPara();
+        out.push(`> ${toLocalBibleRefVerseMarks(line.text)}`);
+        continue;
+      }
+      para.push(line.text);
     }
-    if (line.indent > 0 || mostlyPoetry) {
-      flushPara();
-      out.push(`> ${toLocalBibleRefVerseMarks(line.text)}`);
-      continue;
-    }
-    para.push(line.text);
-  }
-  flushPara();
+    flushPara();
 
-  let md = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  if (opts.chapter != null && Number.isFinite(opts.chapter) && opts.chapter > 0) {
-    md = prependChapterNumber(md, opts.chapter);
+    md = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (opts.chapter != null && Number.isFinite(opts.chapter) && opts.chapter > 0) {
+      md = prependChapterNumber(md, opts.chapter);
+    }
   }
 
   const startAt =
@@ -168,6 +187,8 @@ export function formatPassageForMarkdown(
     startAt,
   );
   md = applied.md;
+
+  // Nested poetry chapter number: also allow >> / >>> first lines.
 
   const defs = [
     ...formatFootnoteDefinitions(footnotes).split("\n").filter(Boolean),
@@ -182,9 +203,9 @@ export function formatPassageForMarkdown(
 /** Insert `**N** ` before the first verse mark (prose or first blockquote line). */
 export function prependChapterNumber(md: string, chapter: number): string {
   const tag = `**${chapter}** `;
-  if (md.startsWith("> ")) {
-    return `> ${tag}${md.slice(2)}`;
-  }
+  if (md.startsWith(">>> ")) return `>>> ${tag}${md.slice(4)}`;
+  if (md.startsWith(">> ")) return `>> ${tag}${md.slice(3)}`;
+  if (md.startsWith("> ")) return `> ${tag}${md.slice(2)}`;
   return tag + md;
 }
 

@@ -34,6 +34,7 @@ Footnotes
       apiKey: "test-key",
       query: "John 1",
       fetchImpl: fetchImpl as unknown as typeof fetch,
+      poetryFidelity: false,
     });
     expect(p.canonical).toBe("John 1");
     expect(p.passage).toContain("life,(1)");
@@ -89,7 +90,7 @@ Footnotes
         apiKey: "bad",
         query: "John 1:1",
         fetchImpl: fetchImpl as unknown as typeof fetch,
-        fetchCrossrefs: false,
+        fetchHtml: false,
       }),
     ).rejects.toBeInstanceOf(EsvApiError);
   });

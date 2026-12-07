@@ -148,6 +148,18 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Poetry layout fidelity")
+      .setDesc(
+        "Off (default): approximate poetry from the ESV text API (leading spaces). On: parse ESV /v3/passage/html/ line and indent-line structure for chapter Markdown and PDF (esv.org-style half-line indents). Uses an extra HTML request; re-insert a passage to refresh cached chapters.",
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.poetryFidelity === true).onChange(async (v) => {
+          this.plugin.settings.poetryFidelity = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
       .setName("Open PDF after write")
       .setDesc("Open the PDF tab so FineNotes Insert PDF / drop is one step away.")
       .addToggle((t) =>

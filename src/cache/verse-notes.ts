@@ -10,11 +10,16 @@ import {
 import {
   formatPassageForMarkdown,
   peelFootnoteDefs,
+  type FormattedLine,
 } from "../util/passage-format";
 import { stripMarkdownArtifacts } from "../util/strip-md";
 import { estimateVerseCount } from "../util/verse-count";
 import type { EsvPassage } from "../esv/client";
 import { stripFootnotesForPdf } from "../esv/footnotes";
+import {
+  shapedLinesFromMarkdownPoetry,
+  shapedLinesToPassage,
+} from "../esv/poetry-html";
 
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 
@@ -71,7 +76,12 @@ export async function readChapterPassage(
   app: App,
   folder: string,
   parsed: ParsedReference,
-): Promise<{ path: string; passage: string; canonical: string } | null> {
+): Promise<{
+  path: string;
+  passage: string;
+  canonical: string;
+  shapedLines?: FormattedLine[];
+} | null> {
   const path = normalizePath(chapterFilePath(folder, parsed.book, parsed.chapter));
   const file = app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return null;
@@ -85,26 +95,42 @@ export async function readChapterPassage(
     .replace(/\[\^ref_\d+\]/g, "")
     .trim();
   if (!withoutChrome) return null;
-  const passage = withoutChrome
-    .split("\n")
-    .map((line) => {
-      const row = line.startsWith("> ")
-        ? `    ${line.slice(2)}`
-        : line.startsWith(">")
-          ? `    ${line.slice(1).trimStart()}`
-          : line;
-      return restoreBracketVerses(row);
-    })
-    .join("\n");
-  const cleaned = stripFootnotesForPdf(
-    stripMarkdownArtifacts(passage).replace(/\*\*\d+\*\*\s*/g, "").trim(),
-  );
+
+  const fidelity = shapedLinesFromMarkdownPoetry(withoutChrome);
+  let shapedLines: FormattedLine[] | undefined;
+  let cleaned: string;
+  if (fidelity?.length) {
+    shapedLines = fidelity.map((l) => ({
+      text: restoreBracketVerses(l.text),
+      indent: l.indent,
+    }));
+    cleaned = stripFootnotesForPdf(shapedLinesToPassage(shapedLines));
+  } else {
+    const passage = withoutChrome
+      .split("\n")
+      .map((line) => {
+        const row = line.startsWith(">>> ")
+          ? `        ${line.slice(4)}`
+          : line.startsWith(">> ")
+            ? `    ${line.slice(3)}`
+            : line.startsWith("> ")
+              ? `    ${line.slice(2)}`
+              : line.startsWith(">")
+                ? `    ${line.slice(1).trimStart()}`
+                : line;
+        return restoreBracketVerses(row);
+      })
+      .join("\n");
+    cleaned = stripFootnotesForPdf(
+      stripMarkdownArtifacts(passage).replace(/\*\*\d+\*\*\s*/g, "").trim(),
+    );
+  }
   if (!cleaned) return null;
   const book = (m ? pick(m[1] ?? "", "book") : undefined) ?? parsed.book;
   const chapter =
     Number(m ? pick(m[1] ?? "", "chapter") : "") || parsed.chapter;
   const canonical = `${book} ${chapter}`;
-  return { path, passage: cleaned, canonical };
+  return { path, passage: cleaned, canonical, shapedLines };
 }
 
 /**
@@ -163,6 +189,7 @@ function chapterNoteBody(
     chapter: parsed.chapter,
     footnotes: chapter.footnotes ?? [],
     crossrefs: chapter.crossrefs ?? [],
+    shapedLines: chapter.shapedLines,
   });
   const { body, definitions } = peelFootnoteDefs(formatted);
   const nav = navLinks(parsed.book, parsed.chapter);

@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { ESV_ATTRIBUTION } from "../util/attribution";
+import type { FormattedLine } from "../util/passage-format";
 import {
   lighterInk,
   VERSE_GAP_RATIO,
@@ -25,6 +26,8 @@ export interface SlidePdfInput {
   /** Landscape letter-ish for note room; default true. */
   landscape?: boolean;
   style?: Partial<SlideStyle>;
+  /** HTML poetry fidelity lines when available. */
+  shapedLines?: FormattedLine[];
 }
 
 export interface SlidePdfResult {
@@ -93,6 +96,7 @@ export async function buildVerseSlidePdfDetailed(
     style,
     bodyFont,
     geo,
+    shapedLines: input.shapedLines,
   });
   const pages = paginateLines(plan.lines, plan.linesPerPage);
 

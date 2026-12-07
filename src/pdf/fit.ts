@@ -15,6 +15,7 @@ import {
   type PdfFont,
   type WrappedLine,
 } from "./layout";
+import type { FormattedLine } from "../util/passage-format";
 import { stripMarkdownArtifacts } from "../util/strip-md";
 
 export interface FitPageGeometry {
@@ -106,6 +107,7 @@ export function planSlideFit(opts: {
   bodyFont: PdfFont;
   geo: FitPageGeometry;
   layout?: SlideBodyLayout;
+  shapedLines?: FormattedLine[];
 }): FitPlan {
   const layout = opts.layout ?? opts.style.bodyLayout;
   const titleSize = FIXED_TITLE_SIZE;
@@ -119,6 +121,7 @@ export function planSlideFit(opts: {
       opts.bodyFont,
       bodySize,
       maxWidth,
+      opts.shapedLines,
     );
     const lineCount = Math.max(1, lines.length);
     const perPage = linesPerPageAt(opts.geo, bodySize, titleSize);

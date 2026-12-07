@@ -35,6 +35,11 @@ export interface ScriptureInsertSettings {
   openPdfAfterWrite: boolean;
   /** Keep last N successful fetches in memory (repeat refs skip network). */
   memoryCacheSize: number;
+  /**
+   * Off (default): poetry from text-endpoint leading spaces.
+   * On: parse ESV HTML `line` / `indent line` for chapter MD + PDF.
+   */
+  poetryFidelity: boolean;
   /** LATB PDF appearance. */
   slideStyle: SlideStyle;
 }
@@ -48,6 +53,7 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   fetchFullChapter: true,
   openPdfAfterWrite: true,
   memoryCacheSize: 24,
+  poetryFidelity: false,
   slideStyle: { ...DEFAULT_SLIDE_STYLE },
 };
 
@@ -58,6 +64,9 @@ export function normalizeSettings(
     ...DEFAULT_SETTINGS,
     ...(partial ?? {}),
   };
+  if (typeof merged.poetryFidelity !== "boolean") {
+    merged.poetryFidelity = false;
+  }
   merged.slideStyle = normalizeSlideStyle(
     (partial?.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
   );
