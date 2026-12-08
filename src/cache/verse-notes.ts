@@ -134,7 +134,7 @@ export async function readChapterPassage(
 }
 
 /**
- * Write Local Bible Ref / markdown-webp chapter file.
+ * Write Local Bible Ref chapter file (plain indented poetry, `<sup>` marks).
  * Re-insert always rewrites the body to the current format.
  */
 export async function writeCappedChapterNote(

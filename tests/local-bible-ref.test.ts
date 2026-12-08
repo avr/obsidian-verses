@@ -3,12 +3,12 @@ import { formatPassageForMarkdown } from "../src/util/passage-format";
 import { stripMarkdownArtifacts } from "../src/util/strip-md";
 
 /**
- * Shape checks against Local Bible Ref + markdown-webp examples
- * (https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format,
- *  https://github.com/c4mpbellsoup/markdown-webp Romans 8 / Psalms 23).
+ * Shape checks against Local Bible Ref
+ * (https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format).
+ * Poetry uses plain space indents (not WEBP `>` blockquotes).
  */
 describe("Local Bible Ref chapter shape", () => {
-  it("matches WEBP Romans 8 essentials", () => {
+  it("matches LBR Romans 8 essentials without poetry blockquotes", () => {
     const raw = `[1] There is therefore now no condemnation. [2] For the law of the Spirit.
 
 [9] You, however, are not in the flesh.
@@ -21,21 +21,21 @@ describe("Local Bible Ref chapter shape", () => {
     expect(body).toMatch(/^\*\*8\*\* <sup>1<\/sup>/);
     expect(body).toContain("<sup>2</sup>");
     expect(body).toContain("<sup>9</sup>");
-    expect(body).toMatch(/^> "/m);
+    expect(body).toMatch(/^ {4}"For your sake/m);
+    expect(body.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
     expect(body).toContain("<sup>37</sup>");
   });
 
-  it("matches WEBP Psalms 18-style continuous poetry blockquotes", () => {
-    // All poetry (4-space ESV indent) → every line is `>`; first carries **18**.
+  it("emits plain indented Psalms poetry (no blockquote rail)", () => {
+    // All poetry (4-space ESV indent) → plain spaces; first carries **18**.
     const raw = `    [1] I love you, LORD, my strength.
     [2] The LORD is my rock, my fortress, and my deliverer;
     my God, my rock, in whom I take refuge.`;
     const body = formatPassageForMarkdown(raw, 18);
-    expect(body.startsWith("> **18** ")).toBe(true);
+    expect(body).toMatch(/^\*\*18\*\* |^ {4}\*\*18\*\* /);
     expect(body).toContain("<sup>1</sup>");
     expect(body).toContain("<sup>2</sup>");
-    const contentLines = body.split("\n").filter((l) => l.trim());
-    expect(contentLines.every((l) => l.startsWith(">"))).toBe(true);
+    expect(body.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
   });
 
   it("strips LBR chrome so PDF never sees headings or nav", () => {

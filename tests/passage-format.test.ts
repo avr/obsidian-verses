@@ -59,13 +59,13 @@ describe("biblical vs verse-per-line", () => {
 });
 
 describe("formatPassageForMarkdown (Local Bible Ref)", () => {
-  it("uses <sup>n</sup>, blockquotes for poetry, and bold chapter number", () => {
+  it("uses <sup>n</sup>, plain indent for poetry, and bold chapter number", () => {
     const md = formatPassageForMarkdown(romans8Snippet, 8);
     expect(md.startsWith("**8** ")).toBe(true);
     expect(md).toContain("<sup>1</sup> There is therefore");
     expect(md).toContain("<sup>2</sup> For the law");
-    expect(md).toContain('> "For your sake');
-    expect(md).not.toMatch(/^ {4}\S/m);
+    expect(md).toMatch(/^ {4}"For your sake/m);
+    expect(md.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
     expect(md).not.toContain("[1]");
     expect(md).not.toContain("¹");
   });
@@ -80,9 +80,16 @@ describe("formatPassageForMarkdown (Local Bible Ref)", () => {
     expect(md).not.toContain("[9]");
   });
 
-  it("prepends chapter number inside first poetry blockquote", () => {
+  it("prepends chapter number on poetry lines (plain indent + legacy quotes)", () => {
+    expect(prependChapterNumber("<sup>1</sup> The LORD", 23)).toBe(
+      "**23** <sup>1</sup> The LORD",
+    );
+    expect(prependChapterNumber("    <sup>1</sup> The LORD", 23)).toBe(
+      "    **23** <sup>1</sup> The LORD",
+    );
     expect(prependChapterNumber("> <sup>1</sup> The LORD", 23)).toBe(
       "> **23** <sup>1</sup> The LORD",
     );
   });
 });
+

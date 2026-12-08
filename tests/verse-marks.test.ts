@@ -44,7 +44,7 @@ describe("Local Bible Ref verse marks (chapter MD)", () => {
     );
   });
 
-  it("formats chapter body like markdown-webp", () => {
+  it("formats chapter body with <sup> and plain poetry indent", () => {
     const md = formatPassageForMarkdown(
       "[1] First verse. [2] Second verse.\n    \"Quoted line\"",
       8,
@@ -54,12 +54,13 @@ describe("Local Bible Ref verse marks (chapter MD)", () => {
     expect(md).toContain("<sup>2</sup>");
     expect(md).not.toContain("[1]");
     expect(md).not.toContain("¹");
-    expect(md).toContain("> ");
+    expect(md).toMatch(/^ {4}"Quoted line"/m);
+    expect(md.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
   });
 });
 
 describe("PDF wrap keeps verse runs", () => {
-  it("emits verse runs for biblical wrapping", () => {
+  it("hangs the leading verse and keeps mid-line verses inline", () => {
     const font = {
       widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
     };
@@ -70,10 +71,11 @@ describe("PDF wrap keeps verse runs", () => {
       14,
       400,
     );
-    const verses = lines.flatMap((l) =>
+    expect(lines.some((l) => l.hangingVerse === 1)).toBe(true);
+    const inline = lines.flatMap((l) =>
       l.runs.filter((r) => r.kind === "verse"),
     );
-    expect(verses.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([1, 2]);
+    expect(inline.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([2]);
     expect(
       lines.every(
         (l) =>

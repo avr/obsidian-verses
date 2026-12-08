@@ -184,9 +184,13 @@ export function shapedLinesToPassage(lines: FormattedLine[]): string {
     .trim();
 }
 
+const SPACES_PER_INDENT = 4;
+
 /**
- * Markdown fidelity: flush poetry `>`, indented half-line `>>`
- * (Local Bible Ref still reads verses via <sup>; nested quotes preserve levels).
+ * Markdown fidelity: plain indented poetry (4 spaces per half-line level).
+ * No blockquote `>` / `>>` — those paint Obsidian’s quote rail on every line
+ * and nested `>>` mangled `<sup>` verse marks in Live Preview.
+ * Local Bible Ref still reads verses via `<sup>`.
  */
 export function formatShapedLinesForMarkdown(
   lines: FormattedLine[],
@@ -202,23 +206,26 @@ export function formatShapedLinesForMarkdown(
     }
     let text = toSup(line.text);
     if (first && chapter != null && chapter > 0) {
-      if (line.indent >= 1) text = `**${chapter}** ${text}`;
-      else text = `**${chapter}** ${text}`;
+      text = `**${chapter}** ${text}`;
       first = false;
     }
-    if (line.indent >= 2) out.push(`>>> ${text}`);
-    else if (line.indent >= 1) out.push(`>> ${text}`);
-    else out.push(`> ${text}`);
+    const pad =
+      line.indent > 0 ? " ".repeat(line.indent * SPACES_PER_INDENT) : "";
+    out.push(`${pad}${text}`);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Reverse MD `>` / `>>` / `>>>` poetry back into shaped lines. */
+/**
+ * Reverse chapter MD poetry into shaped lines.
+ * Accepts plain space indents (current) and legacy `>` / `>>` / `>>>` caches.
+ */
 export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | null {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
   const out: FormattedLine[] = [];
   let sawNested = false;
   let sawQuote = false;
+  let sawSpaceIndent = false;
   for (const line of lines) {
     if (line.trim() === "") {
       out.push({ text: "", indent: 0 });
@@ -239,12 +246,21 @@ export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | n
       sawQuote = true;
       out.push({ text: line.slice(1).trimStart(), indent: 0 });
     } else {
-      out.push({ text: line, indent: 0 });
+      const m = line.match(/^([ \t]*)(.*)$/);
+      const spaces = (m?.[1] ?? "").replace(/\t/g, "    ").length;
+      const indent =
+        spaces < SPACES_PER_INDENT
+          ? 0
+          : Math.min(2, Math.max(1, Math.round(spaces / SPACES_PER_INDENT)));
+      if (indent > 0) sawSpaceIndent = true;
+      if (indent >= 1) sawNested = true;
+      out.push({ text: (m?.[2] ?? line).trimEnd(), indent });
     }
   }
-  // Only treat as HTML-fidelity when nested >> / >>> are present.
-  if (!sawQuote || !sawNested) return null;
-  return collapseExtraBlanks(out);
+  // HTML-fidelity when nested half-lines exist (space indent or legacy quotes).
+  if (sawQuote && sawNested) return collapseExtraBlanks(out);
+  if (sawSpaceIndent && sawNested) return collapseExtraBlanks(out);
+  return null;
 }
 
 /** Keep shaped lines whose current verse falls in [start, end]. */
