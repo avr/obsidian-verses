@@ -2,7 +2,7 @@
 
 Obsidian companion for Aaron’s FineNotes sermon-capture path ([avr/obsidian-verses](https://github.com/avr/obsidian-verses)):
 
-**Insert passage** → type a reference → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write a **LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
+**Insert scripture** (⌘⇧V / Ctrl+Shift+V, ribbon, or Command Palette) → type a reference → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write a **LATB PDF of the cited verses** → FineNotes **Insert PDF / drop**.
 
 Plugin **id** (BRAT / install folder): `obsidian-verses`. User-facing name: **Verse Slides**.
 
@@ -75,7 +75,9 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | Write chapter Markdown | on |
 | Fetch full chapter | **on** |
 | Poetry layout fidelity | **off** (text-API approximation; on = ESV HTML `line` / `indent-line` → 2-space MD indents + poetry-book PDF hanging gutter) |
+| Show ESV copyright on PDF | **on** (footer; off reclaims space — chapter MD still attributes) |
 | Insert vs Regenerate | **Insert** writes `-2`/`-3`… if the PDF exists; **Regenerate** overwrites the original (confirm) |
+| Insert scripture hotkey | **Mod+Shift+V** (⌘⇧V / Ctrl+Shift+V) |
 | Open PDF after write | on |
 | Memory cache | 24 |
 | PDF auto-fit / font / title caps / layout / columns / colors | on / serif / caps / biblical / **1** / warm paper |

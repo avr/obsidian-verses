@@ -205,10 +205,12 @@ describe("slide style defaults", () => {
     expect(s.slideStyle.titleAllCaps).toBe(true);
     expect(s.slideStyle.bodyLayout).toBe("biblical");
     expect(s.slideStyle.columns).toBe(1);
+    expect(s.slideStyle.showCopyright).toBe(true);
     expect(s.slideStyle.backgroundColor).toBe("#f7f4ef");
     expect(s.slideStyle.textColor).toBe("#1a1a1a");
     expect(DEFAULT_SETTINGS.slideStyle.autoFit).toBe(true);
     expect(DEFAULT_SETTINGS.slideStyle.columns).toBe(1);
+    expect(DEFAULT_SETTINGS.slideStyle.showCopyright).toBe(true);
   });
 
   it("clamps invalid columns to 1", () => {

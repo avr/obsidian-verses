@@ -255,6 +255,20 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Show ESV copyright on PDF")
+      .setDesc(
+        "On by default: Crossway attribution footer on citation PDFs. Off hides the footer and reclaims that space for verse text (Regenerate / new Insert). Chapter Markdown still includes attribution.",
+      )
+      .addToggle((t) =>
+        t
+          .setValue(this.plugin.settings.slideStyle.showCopyright !== false)
+          .onChange(async (v) => {
+            this.plugin.settings.slideStyle.showCopyright = v;
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
       .setName("Background color")
       .setDesc("Hex color for the PDF page (default warm paper #f7f4ef).")
       .addText((text) =>
@@ -319,7 +333,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Attribution on every PDF and chapter note. Free ESV API: personal/non-commercial; local store ≤500 verses or ½ of any book — LRU eviction of chapter files.",
+      text: "Chapter Markdown always includes ESV attribution. PDF footer follows “Show ESV copyright on PDF”. Free ESV API: personal/non-commercial; local store ≤500 verses or ½ of any book — LRU eviction of chapter files. Default hotkey for Insert scripture: Mod+Shift+V (⌘⇧V / Ctrl+Shift+V).",
     });
   }
 

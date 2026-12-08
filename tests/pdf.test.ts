@@ -1,6 +1,27 @@
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildVerseSlidePdf, buildVerseSlidePdfDetailed } from "../src/pdf/slide";
 import { DEFAULT_SLIDE_STYLE } from "../src/pdf/style";
+
+/** Decode pdf-lib FlateDecode hex `<…> Tj` strings (WinAnsi). */
+function pdfDrawnText(bytes: Uint8Array): string {
+  const latin = Buffer.from(bytes).toString("latin1");
+  const parts: string[] = [];
+  const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(latin)) !== null) {
+    let buf: Buffer;
+    try {
+      buf = inflateSync(Buffer.from(m[1]!, "latin1"));
+    } catch {
+      continue;
+    }
+    for (const hm of buf.toString("latin1").matchAll(/<([0-9A-Fa-f]+)>/g)) {
+      parts.push(Buffer.from(hm[1]!, "hex").toString("latin1"));
+    }
+  }
+  return parts.join("\n");
+}
 
 describe("buildVerseSlidePdf", () => {
   it("returns a PDF header and non-trivial size", async () => {
@@ -65,6 +86,33 @@ describe("buildVerseSlidePdf", () => {
       },
     });
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("includes Crossway copyright by default and omits it when toggled off", async () => {
+    const withFooter = await buildVerseSlidePdf({
+      canonical: "John 11:35",
+      passage: "[35] Jesus wept.",
+      style: { ...DEFAULT_SLIDE_STYLE, showCopyright: true },
+    });
+    const withoutFooter = await buildVerseSlidePdf({
+      canonical: "John 11:35",
+      passage: "[35] Jesus wept.",
+      style: { ...DEFAULT_SLIDE_STYLE, showCopyright: false },
+    });
+    expect(pdfDrawnText(withFooter)).toContain("Crossway");
+    expect(pdfDrawnText(withoutFooter)).not.toContain("Crossway");
+    // Hidden footer reclaims vertical space → short slides can grow larger.
+    const withFit = await buildVerseSlidePdfDetailed({
+      canonical: "John 11:35",
+      passage: "[35] Jesus wept.",
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, showCopyright: true },
+    });
+    const withoutFit = await buildVerseSlidePdfDetailed({
+      canonical: "John 11:35",
+      passage: "[35] Jesus wept.",
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, showCopyright: false },
+    });
+    expect(withoutFit.bodySize).toBeGreaterThanOrEqual(withFit.bodySize);
   });
 
   it("builds a 2-column prose slide and a poetry slide", async () => {
