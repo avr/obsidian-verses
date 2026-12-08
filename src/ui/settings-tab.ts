@@ -96,7 +96,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("PDF folder")
       .setDesc(
-        "Vault path for one-page citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf.",
+        "Vault path for one-page citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf; Insert adds -2, -3… when that file already exists.",
       )
       .addText((text) =>
         text
@@ -171,7 +171,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). Re-insert rewrites chapter MD to Local Bible Ref format; PDF slides stay LATB and are rebuilt locally.",
+      text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). Re-insert rewrites chapter MD to Local Bible Ref format. Insert writes a new PDF version (-2, -3…) if one exists; Regenerate overwrites the original.",
     });
 
     containerEl.createEl("h3", { text: "PDF slide style" });

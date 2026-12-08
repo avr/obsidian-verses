@@ -18,7 +18,7 @@ import {
   slideTitle,
   withCanonicalBook,
 } from "./util/reference";
-import { slugifyReference } from "./util/slug";
+import { nextCitationPdfStem, slugifyReference } from "./util/slug";
 import { stripFootnotesForPdf } from "./esv/footnotes";
 import { extractShapedVerseRange } from "./esv/poetry-html";
 import { stripMarkdownArtifacts } from "./util/strip-md";
@@ -27,19 +27,23 @@ export interface InsertResult {
   pdfPath: string;
   notePath?: string;
   fromMemory: boolean;
+  /** @deprecated Always false since 0.3.10 — Insert writes a new version instead of keeping. */
   fromVaultPdf: boolean;
   fromChapterFile: boolean;
   ms: number;
   canonical: string;
   pdfPageCount?: number;
-  /** True when an existing PDF was kept without rewrite (FineNotes-safe). */
+  /** @deprecated Always false since 0.3.10 — Insert no longer preserves an existing PDF. */
   pdfPreserved?: boolean;
+  /** True when Insert wrote a numbered sibling (`-2`, `-3`, …) because the original existed. */
+  pdfVersioned?: boolean;
 }
 
 export interface InsertOptions {
   /**
-   * When true, overwrite an existing citation PDF (FineNotes may wipe markup).
-   * Default false: reuse the vault PDF if present; only create when missing.
+   * When true, overwrite the original (unsuffixed) citation PDF after confirm.
+   * Default false (Insert): create the unsuffixed PDF if missing, else write the
+   * next free `-2` / `-3` / … sibling so FineNotes markup on prior files stays.
    */
   regeneratePdf?: boolean;
   /** Per-insert slide overrides (e.g. dialog Columns). Merged over settings. */
@@ -186,9 +190,7 @@ export async function insertScripturePassage(
       },
     );
     if (note.skipped) {
-      new Notice(
-        `${pdf.preserved ? "Existing PDF kept" : "PDF saved"}; chapter note skipped: ${note.skipped}`,
-      );
+      new Notice(`PDF saved; chapter note skipped: ${note.skipped}`);
     } else {
       notePath = note.path;
       if (note.evicted.length) {
@@ -209,31 +211,29 @@ export async function insertScripturePassage(
     : fromChapterFile
       ? "chapter-cache"
       : "ESV";
-  if (pdf.preserved) {
-    new Notice(
-      `${title} → existing PDF kept (${ms}ms, ${src}). FineNotes markup safe. Use Regenerate to replace the original.`,
-    );
-  } else {
-    const pageNote =
-      pdf.pageCount > 1
-        ? ` ${pdf.pageCount} pages (CPL auto-fit; no verses dropped).`
-        : "";
-    const verb = regeneratePdf && pdf.overwrote ? "regenerated" : "wrote";
-    new Notice(
-      `${title} → ${pdf.path} ${verb} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote} FineNotes: Insert PDF / drop.`,
-    );
-  }
+  const pageNote =
+    pdf.pageCount > 1
+      ? ` ${pdf.pageCount} pages (CPL auto-fit; no verses dropped).`
+      : "";
+  const verb = regeneratePdf && pdf.overwrote ? "regenerated" : "wrote";
+  const versionNote = pdf.versioned
+    ? " New version (prior PDF untouched)."
+    : "";
+  new Notice(
+    `${title} → ${pdf.path} ${verb} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote}${versionNote} FineNotes: Insert PDF / drop.`,
+  );
 
   return {
     pdfPath: pdf.path,
     notePath,
     fromMemory,
-    fromVaultPdf: pdf.preserved,
+    fromVaultPdf: false,
     fromChapterFile,
     ms,
     canonical: title,
     pdfPageCount: pdf.pageCount,
-    pdfPreserved: pdf.preserved,
+    pdfPreserved: false,
+    pdfVersioned: pdf.versioned,
   };
 }
 
@@ -246,25 +246,29 @@ async function writePdf(
   path: string;
   pageCount: number;
   bodySize: number;
-  preserved: boolean;
   overwrote: boolean;
+  versioned: boolean;
 }> {
   const dir = normalizePath(settings.pdfFolder);
   await ensureFolder(app, dir);
-  const path = normalizePath(
-    `${dir}/${slugifyReference(passage.canonical)}.pdf`,
-  );
-  const existing = app.vault.getAbstractFileByPath(path);
-  if (existing instanceof TFile && !opts.overwrite) {
-    return {
-      path,
-      pageCount: 0,
-      bodySize: 0,
-      preserved: true,
-      overwrote: false,
-    };
+  const baseStem = slugifyReference(passage.canonical);
+  const originalPath = normalizePath(`${dir}/${baseStem}.pdf`);
+
+  let path = originalPath;
+  let versioned = false;
+  if (opts.overwrite) {
+    // Regenerate: always the unsuffixed original.
+    path = originalPath;
+  } else {
+    const stem = nextCitationPdfStem(baseStem, (candidate) => {
+      const p = normalizePath(`${dir}/${candidate}.pdf`);
+      return app.vault.getAbstractFileByPath(p) instanceof TFile;
+    });
+    path = normalizePath(`${dir}/${stem}.pdf`);
+    versioned = stem !== baseStem;
   }
 
+  const existing = app.vault.getAbstractFileByPath(path);
   const detailed = await buildVerseSlidePdfDetailed({
     canonical: passage.canonical,
     passage: passage.passage,
@@ -279,8 +283,8 @@ async function writePdf(
       path,
       pageCount: detailed.pageCount,
       bodySize: detailed.bodySize,
-      preserved: false,
       overwrote: true,
+      versioned: false,
     };
   }
   await app.vault.createBinary(path, copy.buffer);
@@ -288,8 +292,8 @@ async function writePdf(
     path,
     pageCount: detailed.pageCount,
     bodySize: detailed.bodySize,
-    preserved: false,
     overwrote: false,
+    versioned,
   };
 }
 

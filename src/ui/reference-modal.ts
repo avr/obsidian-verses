@@ -94,7 +94,7 @@ export class ReferenceModal extends Modal {
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Insert keeps an existing PDF (FineNotes markup safe). Regenerate replaces the original PDF — use after changing slide settings.",
+      text: "Insert writes a new PDF if one already exists (−2, −3, …; prior markup safe). Regenerate replaces the original PDF — use after changing slide settings.",
     });
 
     new Setting(contentEl)
