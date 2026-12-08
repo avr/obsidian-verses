@@ -114,6 +114,8 @@ describe("planSlideFit CPL", () => {
     });
     expect(plan.fitted).toBe(true);
     expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
+    // Prose default: no hanging gutter — verses live in inline runs.
+    expect(plan.lines.every((l) => l.hangingVerse == null)).toBe(true);
     const verseNumsOf = (lines: typeof plan.lines) =>
       lines.flatMap((l) => [
         ...(l.hangingVerse != null ? [l.hangingVerse] : []),
@@ -157,6 +159,29 @@ describe("planSlideFit CPL", () => {
       ).length;
     expect(verseStarts(vpl)).toBeGreaterThanOrEqual(3);
     expect(verseStarts(biblical)).toBeLessThan(verseStarts(vpl));
+  });
+
+  it("hanging gutter only when requested (poetry books)", () => {
+    const passage = `[1] The LORD is my shepherd; I shall not want.
+    He makes me lie down in green pastures.
+[2] He leads me beside still waters.`;
+    const prose = planSlideFit({
+      passage,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: false, bodyLayout: "biblical" },
+      bodyFont: fakeFont(0.45),
+      geo: GEO,
+    });
+    const poetry = planSlideFit({
+      passage,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: false, bodyLayout: "biblical" },
+      bodyFont: fakeFont(0.45),
+      geo: GEO,
+      hangingGutter: true,
+    });
+    expect(prose.lines.every((l) => l.hangingVerse == null)).toBe(true);
+    expect(prose.lines.every((l) => (l.gutterPx ?? 0) === 0)).toBe(true);
+    expect(poetry.lines.some((l) => l.hangingVerse === 1)).toBe(true);
+    expect(poetry.lines.every((l) => (l.gutterPx ?? 0) > 0)).toBe(true);
   });
 
   it("respects autoFit off (fixed default size)", () => {

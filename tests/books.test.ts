@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookFromCanonical,
   chapterFromCanonical,
+  isPoetryBook,
   resolveBookName,
 } from "../src/util/books";
 import {
@@ -65,5 +66,20 @@ describe("chapterFromCanonical", () => {
   it("reads chapter numbers", () => {
     expect(chapterFromCanonical("Galatians 2")).toBe(2);
     expect(chapterFromCanonical("Galatians 2:20")).toBe(2);
+  });
+});
+
+describe("isPoetryBook", () => {
+  it("marks Psalm and similar; not Romans", () => {
+    expect(isPoetryBook("Psalm")).toBe(true);
+    expect(isPoetryBook("Psalm 23")).toBe(true);
+    expect(isPoetryBook("ps")).toBe(true);
+    expect(isPoetryBook("Job")).toBe(true);
+    expect(isPoetryBook("Proverbs 3:5")).toBe(true);
+    expect(isPoetryBook("Song of Solomon 2:1")).toBe(true);
+    expect(isPoetryBook("Lamentations")).toBe(true);
+    expect(isPoetryBook("Romans")).toBe(false);
+    expect(isPoetryBook("Romans 8")).toBe(false);
+    expect(isPoetryBook("John 3:16")).toBe(false);
   });
 });

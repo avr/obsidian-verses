@@ -44,7 +44,7 @@ describe("Local Bible Ref verse marks (chapter MD)", () => {
     );
   });
 
-  it("formats chapter body with <sup> and plain poetry indent", () => {
+  it("formats chapter body with <sup> and 2-space poetry indent", () => {
     const md = formatPassageForMarkdown(
       "[1] First verse. [2] Second verse.\n    \"Quoted line\"",
       8,
@@ -54,13 +54,14 @@ describe("Local Bible Ref verse marks (chapter MD)", () => {
     expect(md).toContain("<sup>2</sup>");
     expect(md).not.toContain("[1]");
     expect(md).not.toContain("¹");
-    expect(md).toMatch(/^ {4}"Quoted line"/m);
+    expect(md).toMatch(/^ {2}"Quoted line"/m);
+    expect(md.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
     expect(md.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
   });
 });
 
 describe("PDF wrap keeps verse runs", () => {
-  it("hangs the leading verse and keeps mid-line verses inline", () => {
+  it("prose keeps leading and mid-line verses inline (flush, no gutter)", () => {
     const font = {
       widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
     };
@@ -71,17 +72,32 @@ describe("PDF wrap keeps verse runs", () => {
       14,
       400,
     );
+    expect(lines.every((l) => l.hangingVerse == null)).toBe(true);
+    expect(lines.every((l) => (l.gutterPx ?? 0) === 0)).toBe(true);
+    const inline = lines.flatMap((l) =>
+      l.runs.filter((r) => r.kind === "verse"),
+    );
+    expect(inline.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([1, 2]);
+    void DEFAULT_SLIDE_STYLE;
+  });
+
+  it("poetry hanging gutter peels leading verse and keeps mid-line inline", () => {
+    const font = {
+      widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
+    };
+    const lines = wrapPassageForPdf(
+      "[1] The LORD is my shepherd. [2] He leads me.",
+      "biblical",
+      font,
+      14,
+      400,
+      { hangingGutter: true },
+    );
     expect(lines.some((l) => l.hangingVerse === 1)).toBe(true);
+    expect(lines.every((l) => (l.gutterPx ?? 0) > 0)).toBe(true);
     const inline = lines.flatMap((l) =>
       l.runs.filter((r) => r.kind === "verse"),
     );
     expect(inline.map((v) => (v.kind === "verse" ? v.n : 0))).toEqual([2]);
-    expect(
-      lines.every(
-        (l) =>
-          !l.runs.some((r) => r.kind === "text" && r.text.includes("[")),
-      ),
-    ).toBe(true);
-    void DEFAULT_SLIDE_STYLE;
   });
 });

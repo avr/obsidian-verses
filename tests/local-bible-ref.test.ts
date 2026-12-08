@@ -5,10 +5,10 @@ import { stripMarkdownArtifacts } from "../src/util/strip-md";
 /**
  * Shape checks against Local Bible Ref
  * (https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format).
- * Poetry uses plain space indents (not WEBP `>` blockquotes).
+ * Poetry uses 2-space / NBSP indents (not WEBP `>` or 4-space code blocks).
  */
 describe("Local Bible Ref chapter shape", () => {
-  it("matches LBR Romans 8 essentials without poetry blockquotes", () => {
+  it("matches LBR Romans 8 essentials without poetry blockquotes or code pads", () => {
     const raw = `[1] There is therefore now no condemnation. [2] For the law of the Spirit.
 
 [9] You, however, are not in the flesh.
@@ -21,20 +21,22 @@ describe("Local Bible Ref chapter shape", () => {
     expect(body).toMatch(/^\*\*8\*\* <sup>1<\/sup>/);
     expect(body).toContain("<sup>2</sup>");
     expect(body).toContain("<sup>9</sup>");
-    expect(body).toMatch(/^ {4}"For your sake/m);
+    expect(body).toMatch(/^ {2}"For your sake/m);
+    expect(body.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
     expect(body.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
     expect(body).toContain("<sup>37</sup>");
   });
 
-  it("emits plain indented Psalms poetry (no blockquote rail)", () => {
-    // All poetry (4-space ESV indent) → plain spaces; first carries **18**.
+  it("emits plain indented Psalms poetry (no blockquote rail / code pad)", () => {
+    // ESV 4-space indent → 2-space MD pad; first carries **18**.
     const raw = `    [1] I love you, LORD, my strength.
     [2] The LORD is my rock, my fortress, and my deliverer;
     my God, my rock, in whom I take refuge.`;
     const body = formatPassageForMarkdown(raw, 18);
-    expect(body).toMatch(/^\*\*18\*\* |^ {4}\*\*18\*\* /);
+    expect(body).toMatch(/^\*\*18\*\* |^ {2}\*\*18\*\* /);
     expect(body).toContain("<sup>1</sup>");
     expect(body).toContain("<sup>2</sup>");
+    expect(body.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
     expect(body.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
   });
 

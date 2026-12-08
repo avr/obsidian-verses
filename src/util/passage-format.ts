@@ -5,16 +5,18 @@ import {
   formatFootnoteDefinitions,
   toLocalBibleRefFootnoteMarks,
 } from "../esv/footnotes";
-import { formatShapedLinesForMarkdown } from "../esv/poetry-html";
+import {
+  formatShapedLinesForMarkdown,
+  markdownPoetryPad,
+} from "../esv/poetry-html";
 import { toLocalBibleRefVerseMarks } from "./verse-marks";
 
 /**
  * Shared ESV passage normalization for PDF slides and chapter Markdown.
  *
  * Chapter Markdown follows Local Bible Ref paths + `<sup>n</sup>` marks:
- * - poetry as plain indented lines (4 spaces per half-line) — not `>` /
- *   `>>` blockquotes (those paint Obsidian’s quote rail; WEBP used `>` but
- *   Aaron wants plain indent for reading)
+ * - poetry as plain indented lines (2 spaces / NBSP — never 4+ U+0020, which
+ *   CommonMark treats as a code block; not `>` / `>>` blockquotes either)
  * - `[^ref_n]` for ESV footnotes / crossrefs when present
  * PDF slides stay LATB (separate pipeline; hanging gutter + `[n]` runs).
  */
@@ -108,16 +110,15 @@ export interface FormatMarkdownOptions {
   chapter?: number;
   footnotes?: EsvFootnote[];
   crossrefs?: EsvCrossref[];
-  /** HTML poetry fidelity lines (plain space indents). */
+  /** HTML poetry fidelity lines (plain space / NBSP indents). */
   shapedLines?: FormattedLine[];
 }
 
-const SPACES_PER_INDENT = 4;
-
 /**
  * Local Bible Ref chapter body.
- * Prose paragraphs stay flush; poetry / indented lines use plain spaces
- * (no Markdown blockquotes). With shapedLines: esv.org half-line indents.
+ * Prose paragraphs stay flush; poetry / indented lines use plain 2-space /
+ * NBSP pads (no Markdown blockquotes or indented code blocks).
+ * With shapedLines: esv.org half-line indents.
  */
 export function formatPassageForMarkdown(
   raw: string,
@@ -167,9 +168,9 @@ export function formatPassageForMarkdown(
       }
       if (line.indent > 0 || mostlyPoetry) {
         flushPara();
-        const pad =
-          line.indent > 0 ? " ".repeat(line.indent * SPACES_PER_INDENT) : "";
-        out.push(`${pad}${toLocalBibleRefVerseMarks(line.text)}`);
+        out.push(
+          `${markdownPoetryPad(line.indent)}${toLocalBibleRefVerseMarks(line.text)}`,
+        );
         continue;
       }
       para.push(line.text);
@@ -208,7 +209,7 @@ export function prependChapterNumber(md: string, chapter: number): string {
   if (md.startsWith(">>> ")) return `>>> ${tag}${md.slice(4)}`;
   if (md.startsWith(">> ")) return `>> ${tag}${md.slice(3)}`;
   if (md.startsWith("> ")) return `> ${tag}${md.slice(2)}`;
-  const spaced = md.match(/^([ \t]+)([\s\S]*)$/);
+  const spaced = md.match(/^([ \t\u00a0]+)([\s\S]*)$/);
   if (spaced) return `${spaced[1]}${tag}${spaced[2]}`;
   return tag + md;
 }
