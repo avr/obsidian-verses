@@ -25,7 +25,8 @@ export default class ObsidianVersesPlugin extends Plugin {
 
     this.addCommand({
       id: "insert-scripture-passage",
-      name: "Insert passage",
+      name: "Insert scripture",
+      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "V" }],
       callback: () => this.promptAndInsert(),
     });
 

@@ -53,7 +53,10 @@ const PAGE_H = 612;
  */
 const MARGIN_X = 48;
 const MARGIN_TOP = 44;
-const MARGIN_BOTTOM = 68;
+/** Bottom margin when the ESV copyright footer is drawn. */
+const MARGIN_BOTTOM_WITH_FOOTER = 68;
+/** Bottom margin when copyright is hidden (more room for body). */
+const MARGIN_BOTTOM_NO_FOOTER = 36;
 const FOOTER_RESERVE = 36;
 
 const FALLBACK_PAPER = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
@@ -80,6 +83,11 @@ export async function buildVerseSlidePdfDetailed(
   input: SlidePdfInput,
 ): Promise<SlidePdfResult> {
   const style = normalizeSlideStyle(input.style ?? DEFAULT_SLIDE_STYLE);
+  const showCopyright = style.showCopyright !== false;
+  const marginBottom = showCopyright
+    ? MARGIN_BOTTOM_WITH_FOOTER
+    : MARGIN_BOTTOM_NO_FOOTER;
+  const footerReserve = showCopyright ? FOOTER_RESERVE : 0;
   const landscape = input.landscape !== false;
   const width = landscape ? PAGE_W : PAGE_H;
   const height = landscape ? PAGE_H : PAGE_W;
@@ -99,8 +107,8 @@ export async function buildVerseSlidePdfDetailed(
     height,
     marginX: MARGIN_X,
     marginTop: MARGIN_TOP,
-    marginBottom: MARGIN_BOTTOM,
-    footerReserve: FOOTER_RESERVE,
+    marginBottom,
+    footerReserve,
   };
 
   const hangingGutter = isPoetryBook(input.canonical);
@@ -144,11 +152,13 @@ export async function buildVerseSlidePdfDetailed(
       inkRgb,
       footerFont,
       maxWidth: contentWidth,
+      showCopyright,
+      marginBottom,
     });
 
     const ruleY = height - MARGIN_TOP - titleSize - 14;
     const bodyTop = ruleY - 28;
-    const bodyBottom = MARGIN_BOTTOM + FOOTER_RESERVE;
+    const bodyBottom = marginBottom + footerReserve;
 
     const verseInk = lighterInk(ink, 0.45);
     const verseRgb = rgb(verseInk.r, verseInk.g, verseInk.b);
@@ -284,6 +294,8 @@ function drawPageChrome(opts: {
   inkRgb: ReturnType<typeof rgb>;
   footerFont: PDFFont;
   maxWidth: number;
+  showCopyright: boolean;
+  marginBottom: number;
 }): void {
   const { page, width, height } = opts;
   page.drawRectangle({
@@ -310,13 +322,15 @@ function drawPageChrome(opts: {
     color: RULE,
   });
 
+  if (!opts.showCopyright) return;
+
   const footerLines = wrapText(
     ESV_ATTRIBUTION,
     opts.footerFont,
     FOOTER_SIZE,
     opts.maxWidth,
   );
-  const footerTop = MARGIN_BOTTOM - 8;
+  const footerTop = opts.marginBottom - 8;
   page.drawLine({
     start: { x: MARGIN_X, y: footerTop + 18 },
     end: { x: width - MARGIN_X, y: footerTop + 18 },

@@ -14,6 +14,11 @@ export interface SlideStyle {
   bodyLayout: SlideBodyLayout;
   /** Column count for body text (1–3). */
   columns: SlideColumns;
+  /**
+   * Draw the Crossway ESV copyright footer on citation PDFs (default on).
+   * Off reclaims footer space for body text; chapter Markdown still attributes.
+   */
+  showCopyright: boolean;
   /** Hex colors `#rrggbb`. */
   backgroundColor: string;
   textColor: string;
@@ -25,6 +30,7 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
   titleAllCaps: true,
   bodyLayout: "biblical",
   columns: 1,
+  showCopyright: true,
   backgroundColor: "#f7f4ef",
   textColor: "#1a1a1a",
 };
@@ -81,6 +87,7 @@ export function normalizeSlideStyle(
   s.columns = normalizeColumns(s.columns);
   if (typeof s.autoFit !== "boolean") s.autoFit = true;
   if (typeof s.titleAllCaps !== "boolean") s.titleAllCaps = true;
+  if (typeof s.showCopyright !== "boolean") s.showCopyright = true;
   if (!/^#?[0-9a-fA-F]{6}$/.test(s.backgroundColor.trim())) {
     s.backgroundColor = DEFAULT_SLIDE_STYLE.backgroundColor;
   } else if (!s.backgroundColor.startsWith("#")) {
