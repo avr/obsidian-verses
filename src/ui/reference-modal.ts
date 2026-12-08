@@ -1,5 +1,8 @@
 import { App, Modal, Setting } from "obsidian";
 import { REFERENCE_INPUT_HELP } from "../util/reference";
+import { ConfirmModal } from "./confirm-modal";
+
+export type ReferenceSubmitMode = "insert" | "regenerate";
 
 export class ReferenceModal extends Modal {
   private value = "";
@@ -8,7 +11,10 @@ export class ReferenceModal extends Modal {
 
   constructor(
     app: App,
-    private readonly onSubmit: (reference: string) => void,
+    private readonly onSubmit: (
+      reference: string,
+      mode: ReferenceSubmitMode,
+    ) => void,
     initial = "",
   ) {
     super(app);
@@ -35,7 +41,7 @@ export class ReferenceModal extends Modal {
         text.inputEl.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter") {
             ev.preventDefault();
-            this.submit();
+            this.submit("insert");
           }
         });
         window.setTimeout(() => text.inputEl.focus(), 20);
@@ -58,17 +64,36 @@ export class ReferenceModal extends Modal {
       cls: "bnsi-hint",
       text: "Caches the chapter under Bibles/ESV/{Book}/… (ESV canonical names) and writes a citation PDF for FineNotes Insert PDF / drop.",
     });
+    contentEl.createEl("p", {
+      cls: "bnsi-hint",
+      text: "Insert keeps an existing PDF (FineNotes markup safe). Regenerate replaces the original PDF — use after changing slide settings.",
+    });
 
     new Setting(contentEl)
       .addButton((btn) =>
         btn.setButtonText("Cancel").onClick(() => this.close()),
       )
       .addButton((btn) =>
+        btn.setButtonText("Regenerate").onClick(() => this.confirmRegenerate()),
+      )
+      .addButton((btn) =>
         btn
           .setButtonText("Insert")
           .setCta()
-          .onClick(() => this.submit()),
+          .onClick(() => this.submit("insert")),
       );
+  }
+
+  private confirmRegenerate(): void {
+    const ref = this.value.trim();
+    if (!ref || this.submitted) return;
+    new ConfirmModal(
+      this.app,
+      "Regenerate original PDF?",
+      "This replaces the existing Verse Slides PDF for this citation. FineNotes pencil markup on that file may be wiped when it re-renders.",
+      () => this.submit("regenerate"),
+      "Regenerate",
+    ).open();
   }
 
   private addChip(parent: HTMLElement, insert: string, label: string): void {
@@ -98,12 +123,12 @@ export class ReferenceModal extends Modal {
     el.focus();
   }
 
-  private submit(): void {
+  private submit(mode: ReferenceSubmitMode): void {
     const ref = this.value.trim();
     if (!ref || this.submitted) return;
     this.submitted = true;
     this.close();
-    this.onSubmit(ref);
+    this.onSubmit(ref, mode);
   }
 
   onClose(): void {

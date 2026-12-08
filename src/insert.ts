@@ -28,6 +28,16 @@ export interface InsertResult {
   ms: number;
   canonical: string;
   pdfPageCount?: number;
+  /** True when an existing PDF was kept without rewrite (FineNotes-safe). */
+  pdfPreserved?: boolean;
+}
+
+export interface InsertOptions {
+  /**
+   * When true, overwrite an existing citation PDF (FineNotes may wipe markup).
+   * Default false: reuse the vault PDF if present; only create when missing.
+   */
+  regeneratePdf?: boolean;
 }
 
 /** Last successful PDF path (for FineNotes handoff helpers). */
@@ -42,6 +52,7 @@ export async function insertScripturePassage(
   settings: ScriptureInsertSettings,
   memory: PassageMemoryCache,
   reference: string,
+  options: InsertOptions = {},
 ): Promise<InsertResult> {
   const started = performance.now();
   const query = reference.trim();
@@ -144,8 +155,8 @@ export async function insertScripturePassage(
     fetchedAt: chapter.fetchedAt,
   };
 
-  // Always regenerate so auto-fit / style settings apply (local PDF build is cheap).
-  const pdf = await writePdf(app, settings, slide);
+  const regeneratePdf = options.regeneratePdf === true;
+  const pdf = await writePdf(app, settings, slide, { overwrite: regeneratePdf });
   lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
@@ -162,7 +173,9 @@ export async function insertScripturePassage(
       },
     );
     if (note.skipped) {
-      new Notice(`PDF saved; chapter note skipped: ${note.skipped}`);
+      new Notice(
+        `${pdf.preserved ? "Existing PDF kept" : "PDF saved"}; chapter note skipped: ${note.skipped}`,
+      );
     } else {
       notePath = note.path;
       if (note.evicted.length) {
@@ -183,21 +196,31 @@ export async function insertScripturePassage(
     : fromChapterFile
       ? "chapter-cache"
       : "ESV";
-  const pageNote =
-    pdf.pageCount > 1 ? ` ${pdf.pageCount} pages (CPL auto-fit; no verses dropped).` : "";
-  new Notice(
-    `${title} → ${pdf.path} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote} FineNotes: Insert PDF / drop.`,
-  );
+  if (pdf.preserved) {
+    new Notice(
+      `${title} → existing PDF kept (${ms}ms, ${src}). FineNotes markup safe. Use Regenerate to replace the original.`,
+    );
+  } else {
+    const pageNote =
+      pdf.pageCount > 1
+        ? ` ${pdf.pageCount} pages (CPL auto-fit; no verses dropped).`
+        : "";
+    const verb = regeneratePdf && pdf.overwrote ? "regenerated" : "wrote";
+    new Notice(
+      `${title} → ${pdf.path} ${verb} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote} FineNotes: Insert PDF / drop.`,
+    );
+  }
 
   return {
     pdfPath: pdf.path,
     notePath,
     fromMemory,
-    fromVaultPdf: pdf.reused,
+    fromVaultPdf: pdf.preserved,
     fromChapterFile,
     ms,
     canonical: title,
     pdfPageCount: pdf.pageCount,
+    pdfPreserved: pdf.preserved,
   };
 }
 
@@ -205,17 +228,30 @@ async function writePdf(
   app: App,
   settings: ScriptureInsertSettings,
   passage: EsvPassage,
+  opts: { overwrite: boolean },
 ): Promise<{
   path: string;
   pageCount: number;
   bodySize: number;
-  reused: boolean;
+  preserved: boolean;
+  overwrote: boolean;
 }> {
   const dir = normalizePath(settings.pdfFolder);
   await ensureFolder(app, dir);
   const path = normalizePath(
     `${dir}/${slugifyReference(passage.canonical)}.pdf`,
   );
+  const existing = app.vault.getAbstractFileByPath(path);
+  if (existing instanceof TFile && !opts.overwrite) {
+    return {
+      path,
+      pageCount: 0,
+      bodySize: 0,
+      preserved: true,
+      overwrote: false,
+    };
+  }
+
   const detailed = await buildVerseSlidePdfDetailed({
     canonical: passage.canonical,
     passage: passage.passage,
@@ -224,14 +260,14 @@ async function writePdf(
   });
   const copy = new Uint8Array(detailed.bytes.byteLength);
   copy.set(detailed.bytes);
-  const existing = app.vault.getAbstractFileByPath(path);
   if (existing instanceof TFile) {
     await app.vault.modifyBinary(existing, copy.buffer);
     return {
       path,
       pageCount: detailed.pageCount,
       bodySize: detailed.bodySize,
-      reused: true,
+      preserved: false,
+      overwrote: true,
     };
   }
   await app.vault.createBinary(path, copy.buffer);
@@ -239,7 +275,8 @@ async function writePdf(
     path,
     pageCount: detailed.pageCount,
     bodySize: detailed.bodySize,
-    reused: false,
+    preserved: false,
+    overwrote: false,
   };
 }
 

@@ -88,18 +88,22 @@ export default class ObsidianVersesPlugin extends Plugin {
   }
 
   promptAndInsert(): void {
-    new ReferenceModal(this.app, (ref) => {
-      void this.runInsert(ref);
+    new ReferenceModal(this.app, (ref, mode) => {
+      void this.runInsert(ref, { regeneratePdf: mode === "regenerate" });
     }).open();
   }
 
-  async runInsert(reference: string): Promise<void> {
+  async runInsert(
+    reference: string,
+    options: { regeneratePdf?: boolean } = {},
+  ): Promise<void> {
     try {
       await insertScripturePassage(
         this.app,
         this.settings,
         this.memoryCache,
         reference,
+        options,
       );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
