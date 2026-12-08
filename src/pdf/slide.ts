@@ -36,6 +36,7 @@ export interface SlidePdfResult {
   bodySize: number;
   titleSize: number;
   fitted: boolean;
+  columns: number;
 }
 
 const PAGE_W = 792; // landscape letter
@@ -56,6 +57,7 @@ const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
  * Title size is fixed across pages/passages. Body auto-fits.
  * Biblical layout preserves ESV paragraphs + modest poetry indent
  * (not verse-per-line, and not raw ESV leading-space gutters).
+ * Multi-column pages fill left → right, then next page.
  */
 export async function buildVerseSlidePdf(
   input: SlidePdfInput,
@@ -108,9 +110,13 @@ export async function buildVerseSlidePdfDetailed(
   let title = sanitizePdfText(input.canonical);
   if (style.titleAllCaps) title = title.toUpperCase();
 
-  const maxWidth = width - MARGIN_X * 2;
+  const contentWidth = width - MARGIN_X * 2;
   const lineHeight = plan.bodySize * LINE_GAP;
   const titleSize = FIXED_TITLE_SIZE;
+  const columns = plan.columns;
+  const columnWidth = plan.columnWidth;
+  const columnGap = plan.columnGap;
+  const linesPerColumn = plan.linesPerColumn;
 
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
     const page = doc.addPage([width, height]);
@@ -125,32 +131,49 @@ export async function buildVerseSlidePdfDetailed(
       paperRgb,
       inkRgb,
       footerFont,
-      maxWidth,
+      maxWidth: contentWidth,
     });
 
     const ruleY = height - MARGIN_TOP - titleSize - 14;
     const bodyTop = ruleY - 28;
-    let y = bodyTop;
     const bodyBottom = MARGIN_BOTTOM + FOOTER_RESERVE;
 
     const verseInk = lighterInk(ink, 0.45);
     const verseRgb = rgb(verseInk.r, verseInk.g, verseInk.b);
 
-    for (const line of pages[pageIndex]!) {
-      if (y - lineHeight < bodyBottom) break;
-      if (line.text !== "" || (line.runs?.length ?? 0) > 0) {
-        drawBodyLine({
-          page,
-          line,
-          x: MARGIN_X + line.indentPx,
-          baseline: y - plan.bodySize,
-          bodySize: plan.bodySize,
-          bodyFont,
-          inkRgb,
-          verseRgb,
+    const pageLines = pages[pageIndex]!;
+    for (let col = 0; col < columns; col++) {
+      const start = col * linesPerColumn;
+      const colLines = pageLines.slice(start, start + linesPerColumn);
+      const colX = MARGIN_X + col * (columnWidth + columnGap);
+      let y = bodyTop;
+
+      if (col > 0) {
+        const ruleX = colX - columnGap / 2;
+        page.drawLine({
+          start: { x: ruleX, y: bodyBottom },
+          end: { x: ruleX, y: bodyTop },
+          thickness: 0.6,
+          color: RULE,
         });
       }
-      y -= lineHeight;
+
+      for (const line of colLines) {
+        if (y - lineHeight < bodyBottom) break;
+        if (line.text !== "" || (line.runs?.length ?? 0) > 0) {
+          drawBodyLine({
+            page,
+            line,
+            x: colX + line.indentPx,
+            baseline: y - plan.bodySize,
+            bodySize: plan.bodySize,
+            bodyFont,
+            inkRgb,
+            verseRgb,
+          });
+        }
+        y -= lineHeight;
+      }
     }
   }
 
@@ -161,6 +184,7 @@ export async function buildVerseSlidePdfDetailed(
     bodySize: plan.bodySize,
     titleSize,
     fitted: plan.fitted,
+    columns,
   };
 }
 

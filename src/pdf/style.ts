@@ -2,6 +2,8 @@
 
 export type SlideFontFamily = "serif" | "sans";
 export type SlideBodyLayout = "verse-per-line" | "paragraph" | "biblical";
+/** Bible-style columns on the citation PDF (1 default). */
+export type SlideColumns = 1 | 2 | 3;
 
 export interface SlideStyle {
   /** Grow/shrink body text targeting readable CPL (default on). */
@@ -10,6 +12,8 @@ export interface SlideStyle {
   /** LATB-like all-caps title. */
   titleAllCaps: boolean;
   bodyLayout: SlideBodyLayout;
+  /** Column count for body text (1–3). */
+  columns: SlideColumns;
   /** Hex colors `#rrggbb`. */
   backgroundColor: string;
   textColor: string;
@@ -20,9 +24,13 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
   fontFamily: "serif",
   titleAllCaps: true,
   bodyLayout: "biblical",
+  columns: 1,
   backgroundColor: "#f7f4ef",
   textColor: "#1a1a1a",
 };
+
+/** Gap between columns in PDF points. */
+export const COLUMN_GAP = 22;
 
 export const MIN_BODY_SIZE = 9;
 /** Allow short citations (e.g. Psalm 23:1-4) to grow and fill the slide. */
@@ -52,6 +60,12 @@ export function parseHexColor(
   };
 }
 
+export function normalizeColumns(value: unknown): SlideColumns {
+  const n = typeof value === "number" ? value : Number(value);
+  if (n === 2 || n === 3) return n;
+  return 1;
+}
+
 export function normalizeSlideStyle(
   partial?: Partial<SlideStyle> | null,
 ): SlideStyle {
@@ -64,6 +78,7 @@ export function normalizeSlideStyle(
   ) {
     s.bodyLayout = "biblical";
   }
+  s.columns = normalizeColumns(s.columns);
   if (typeof s.autoFit !== "boolean") s.autoFit = true;
   if (typeof s.titleAllCaps !== "boolean") s.titleAllCaps = true;
   if (!/^#?[0-9a-fA-F]{6}$/.test(s.backgroundColor.trim())) {

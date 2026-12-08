@@ -235,6 +235,26 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Columns")
+      .setDesc(
+        "Bible-style columns on the citation PDF (default 1). Dialog can override per insert. Poetry indent still applies inside each column — 1 column is often nicer for heavy poetry.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("1", "1 column")
+          .addOption("2", "2 columns")
+          .addOption("3", "3 columns")
+          .setValue(String(this.plugin.settings.slideStyle.columns ?? 1))
+          .onChange(async (v) => {
+            const n = Number(v);
+            if (n === 1 || n === 2 || n === 3) {
+              this.plugin.settings.slideStyle.columns = n;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    new Setting(containerEl)
       .setName("Background color")
       .setDesc("Hex color for the PDF page (default warm paper #f7f4ef).")
       .addText((text) =>

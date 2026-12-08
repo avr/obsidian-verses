@@ -66,4 +66,34 @@ describe("buildVerseSlidePdf", () => {
     });
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
   });
+
+  it("builds a 2-column prose slide and a poetry slide", async () => {
+    const prose = await buildVerseSlidePdfDetailed({
+      canonical: "Romans 8:1-4",
+      passage:
+        "[1] There is therefore now no condemnation for those who are in Christ Jesus. [2] For the law of the Spirit of life has set you free in Christ Jesus from the law of sin and death. [3] For God has done what the law, weakened by the flesh, could not do. [4] By sending his own Son in the likeness of sinful flesh and for sin, he condemned sin in the flesh.",
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, columns: 2 },
+    });
+    expect(prose.columns).toBe(2);
+    expect(prose.pageCount).toBeGreaterThanOrEqual(1);
+    expect(String.fromCharCode(...prose.bytes.slice(0, 5))).toBe("%PDF-");
+
+    const poetry = await buildVerseSlidePdfDetailed({
+      canonical: "Psalm 23:1-4",
+      passage: `[1] The LORD is my shepherd; I shall not want.
+    He makes me lie down in green pastures.
+[2] He leads me beside still waters.
+[3] He restores my soul.
+[4] Even though I walk through the valley of the shadow of death, I will fear no evil.`,
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        autoFit: true,
+        bodyLayout: "biblical",
+        columns: 2,
+      },
+    });
+    expect(poetry.columns).toBe(2);
+    expect(poetry.pageCount).toBe(1);
+    expect(poetry.bytes.byteLength).toBeGreaterThan(500);
+  });
 });

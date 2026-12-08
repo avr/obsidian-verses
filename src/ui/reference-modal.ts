@@ -1,24 +1,38 @@
 import { App, Modal, Setting } from "obsidian";
+import {
+  normalizeColumns,
+  type SlideColumns,
+} from "../pdf/style";
 import { REFERENCE_INPUT_HELP } from "../util/reference";
 import { ConfirmModal } from "./confirm-modal";
 
 export type ReferenceSubmitMode = "insert" | "regenerate";
 
+export interface ReferenceModalResult {
+  reference: string;
+  mode: ReferenceSubmitMode;
+  columns: SlideColumns;
+}
+
+export interface ReferenceModalDefaults {
+  columns: SlideColumns;
+}
+
 export class ReferenceModal extends Modal {
   private value = "";
   private submitted = false;
   private inputEl: HTMLInputElement | null = null;
+  private columns: SlideColumns;
 
   constructor(
     app: App,
-    private readonly onSubmit: (
-      reference: string,
-      mode: ReferenceSubmitMode,
-    ) => void,
+    private readonly onSubmit: (result: ReferenceModalResult) => void,
     initial = "",
+    defaults: ReferenceModalDefaults = { columns: 1 },
   ) {
     super(app);
     this.value = initial;
+    this.columns = normalizeColumns(defaults.columns);
   }
 
   onOpen(): void {
@@ -55,6 +69,20 @@ export class ReferenceModal extends Modal {
     this.addChip(chips, ":", "Colon");
     this.addChip(chips, "-", "Dash");
     this.addChip(chips, " ", "Space");
+
+    new Setting(contentEl)
+      .setName("Columns")
+      .setDesc("PDF body columns for this insert (settings default below). Poetry indent stays within each column.")
+      .addDropdown((d) =>
+        d
+          .addOption("1", "1 column")
+          .addOption("2", "2 columns")
+          .addOption("3", "3 columns")
+          .setValue(String(this.columns))
+          .onChange((v) => {
+            this.columns = normalizeColumns(Number(v));
+          }),
+      );
 
     contentEl.createEl("p", {
       cls: "bnsi-hint",
@@ -128,7 +156,11 @@ export class ReferenceModal extends Modal {
     if (!ref || this.submitted) return;
     this.submitted = true;
     this.close();
-    this.onSubmit(ref, mode);
+    this.onSubmit({
+      reference: ref,
+      mode,
+      columns: this.columns,
+    });
   }
 
   onClose(): void {
