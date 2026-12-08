@@ -341,6 +341,28 @@ export function bookFromCanonical(canonical: string): string {
   return resolveBookName(m[1].trim());
 }
 
+/**
+ * Books where PDF hanging verse gutters belong (poetry line measure).
+ * Prose (Romans, Gospels, …) keeps verse numbers flush/inline.
+ */
+const POETRY_BOOKS = new Set<string>([
+  "Job",
+  "Psalm",
+  "Proverbs",
+  "Ecclesiastes",
+  "Song of Solomon",
+  "Lamentations",
+]);
+
+/** True for Psalm and similar poetry books (PDF hanging gutter only). */
+export function isPoetryBook(bookOrCanonical: string): boolean {
+  const raw = bookOrCanonical.trim();
+  if (!raw) return false;
+  const fromCanon = bookFromCanonical(raw);
+  const book = resolveBookName(fromCanon || raw);
+  return POETRY_BOOKS.has(book);
+}
+
 /** Chapter number from ESV canonical, or null if missing. */
 export function chapterFromCanonical(canonical: string): number | null {
   const m = canonical

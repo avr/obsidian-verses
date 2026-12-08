@@ -1,10 +1,10 @@
 {
 	"id": "obsidian-verses",
 	"name": "Verse Slides",
-	"version": "0.3.11",
 	"minAppVersion": "1.5.0",
 	"description": "Verse Slides: fetch ESV by reference, cache Local Bible Ref chapter Markdown under Bibles/ESV, and write LATB PDFs for FineNotes.",
 	"author": "Aaron Van Ruler",
 	"authorUrl": "https://github.com/avr/obsidian-verses",
-	"isDesktopOnly": false
+	"isDesktopOnly": false,
+	"version": "0.3.12"
 }

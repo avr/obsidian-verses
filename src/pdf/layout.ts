@@ -18,8 +18,13 @@ export interface WrappedLine {
   /** Extra left offset in PDF points for poetry / quotes (inside the text measure). */
   indentPx: number;
   /**
-   * Verse number drawn in the left gutter, outside the poetry/prose measure.
-   * Only set when the logical line began with `[n]` — mid-line verses stay inline.
+   * Reserved left gutter (poetry books only). Prose uses 0 so text is flush.
+   * Set on every line in a hanging-gutter wrap so continuation lines align.
+   */
+  gutterPx?: number;
+  /**
+   * Verse number drawn in the left gutter (poetry books). Mid-line verses
+   * and all prose verses stay inline superscript runs.
    */
   hangingVerse?: number;
 }
@@ -28,8 +33,9 @@ export interface WrappedLine {
 export const INDENT_PX_PER_LEVEL = 18;
 
 /**
- * Left gutter reserved for hanging verse numbers so poetry text left-aligns
- * as one measure (numbers sit outside, not inline in the first indent).
+ * Left gutter reserved for hanging verse numbers on poetry books so the
+ * half-line measure left-aligns (numbers outside, not inline in the indent).
+ * Unused for prose (Romans, …) — those stay flush with inline verses.
  */
 export const VERSE_GUTTER_PX = 22;
 
@@ -154,11 +160,20 @@ export function wrapRuns(
     }));
 }
 
+export interface WrapPassageOptions {
+  shapedLines?: FormattedLine[];
+  /**
+   * Poetry books only: peel leading `[n]` into a hanging gutter and reserve
+   * VERSE_GUTTER_PX. Prose (default) keeps verses inline and flush left.
+   */
+  hangingGutter?: boolean;
+}
+
 /**
  * Prepare + wrap passage for PDF. Biblical keeps ESV paragraph/poetry
  * structure; verse-per-line forces one verse start per block.
- * Leading `[n]` becomes a hanging gutter number; mid-line markers stay
- * as inline LATB superscript runs inside the text measure.
+ * With hangingGutter (poetry books): leading `[n]` → gutter; mid-line stay
+ * inline. Without (prose): all verses stay inline; text flush to column.
  */
 export function wrapPassageForPdf(
   passage: string,
@@ -166,30 +181,47 @@ export function wrapPassageForPdf(
   font: PdfFont,
   size: number,
   maxWidth: number,
-  shapedLines?: FormattedLine[],
+  shapedLinesOrOpts?: FormattedLine[] | WrapPassageOptions,
 ): WrappedLine[] {
+  const opts: WrapPassageOptions = Array.isArray(shapedLinesOrOpts)
+    ? { shapedLines: shapedLinesOrOpts }
+    : (shapedLinesOrOpts ?? {});
+  const hanging = opts.hangingGutter === true;
+  const gutterPx = hanging ? VERSE_GUTTER_PX : 0;
   const prepared =
-    shapedLines?.length ?
-      shapedLines.map((l) => ({
+    opts.shapedLines?.length ?
+      opts.shapedLines.map((l) => ({
         text: sanitizePdfText(l.text),
         indent: l.indent,
       }))
     : linesForLayout(sanitizePdfText(passage), layout);
   const out: WrappedLine[] = [];
-  const textMeasure = Math.max(40, maxWidth - VERSE_GUTTER_PX);
+  const textMeasure = Math.max(40, maxWidth - gutterPx);
   for (const line of prepared) {
     if (line.text === "") {
-      out.push({ text: "", runs: [{ kind: "text", text: "" }], indentPx: 0 });
+      out.push({
+        text: "",
+        runs: [{ kind: "text", text: "" }],
+        indentPx: 0,
+        gutterPx,
+      });
       continue;
     }
     const indentPx = line.indent * INDENT_PX_PER_LEVEL;
     const width = Math.max(40, textMeasure - indentPx);
-    const peeled = peelLeadingVerse(line.text);
-    const wrapped = wrapRuns(peeled.body, font, size, width, indentPx);
-    if (wrapped.length && peeled.verse != null) {
-      wrapped[0]!.hangingVerse = peeled.verse;
+    if (hanging) {
+      const peeled = peelLeadingVerse(line.text);
+      const wrapped = wrapRuns(peeled.body, font, size, width, indentPx);
+      for (const w of wrapped) w.gutterPx = gutterPx;
+      if (wrapped.length && peeled.verse != null) {
+        wrapped[0]!.hangingVerse = peeled.verse;
+      }
+      out.push(...wrapped);
+    } else {
+      const wrapped = wrapRuns(line.text, font, size, width, indentPx);
+      for (const w of wrapped) w.gutterPx = 0;
+      out.push(...wrapped);
     }
-    out.push(...wrapped);
   }
   return out;
 }

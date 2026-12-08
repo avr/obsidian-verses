@@ -34,7 +34,7 @@ describe("parseEsvHtmlToLines", () => {
     );
   });
 
-  it("emits plain indented markdown (no blockquotes) and round-trips", () => {
+  it("emits 2-space indented markdown (no blockquotes / code pads) and round-trips", () => {
     const lines = parseEsvHtmlToLines(PSALM_API_HTML);
     const passage = shapedLinesToPassage(lines);
     expect(passage).toContain("[1]");
@@ -50,13 +50,14 @@ describe("parseEsvHtmlToLines", () => {
     expect(md).toContain("<sup>1</sup>");
     expect(md).toContain("<sup>3</sup>");
     expect(md.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
-    expect(md).toMatch(/^ {4}\S/m);
+    expect(md.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
+    expect(md).toMatch(/^ {2}\S/m);
     const back = shapedLinesFromMarkdownPoetry(md);
     expect(back).not.toBeNull();
     expect(back!.some((l) => l.indent === 1)).toBe(true);
   });
 
-  it("still reads legacy > / >> poetry caches", () => {
+  it("still reads legacy > / >> and 4-space poetry caches", () => {
     const legacy = `> **23** <sup>1</sup> The LORD is my shepherd.
 >> He makes me lie down in green pastures.
 > <sup>2</sup> He leads me beside still waters.`;
@@ -64,6 +65,12 @@ describe("parseEsvHtmlToLines", () => {
     expect(back).not.toBeNull();
     expect(back!.some((l) => l.indent === 1)).toBe(true);
     expect(back!.some((l) => /shepherd/.test(l.text))).toBe(true);
+
+    const fourSpace = `**23** <sup>1</sup> The LORD is my shepherd.
+    He makes me lie down in green pastures.`;
+    const fromFour = shapedLinesFromMarkdownPoetry(fourSpace);
+    expect(fromFour).not.toBeNull();
+    expect(fromFour!.some((l) => l.indent === 1)).toBe(true);
   });
 
   it("extracts a verse range from shaped lines", () => {
@@ -73,7 +80,7 @@ describe("parseEsvHtmlToLines", () => {
     expect(range.some((l) => /shepherd/.test(l.text))).toBe(true);
   });
 
-  it("feeds PDF wrap with hanging gutter + distinct indent px", () => {
+  it("feeds PDF wrap with hanging gutter + distinct indent px (poetry)", () => {
     const lines = parseEsvHtmlToLines(PSALM_API_HTML);
     const font = {
       widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
@@ -84,11 +91,12 @@ describe("parseEsvHtmlToLines", () => {
       font,
       14,
       400,
-      lines,
+      { shapedLines: lines, hangingGutter: true },
     );
     const indents = new Set(wrapped.map((l) => l.indentPx));
     expect(indents.has(0)).toBe(true);
     expect([...indents].some((n) => n > 0)).toBe(true);
+    expect(wrapped.every((l) => (l.gutterPx ?? 0) > 0)).toBe(true);
     expect(wrapped.some((l) => l.hangingVerse === 1)).toBe(true);
     expect(wrapped.some((l) => l.hangingVerse === 3)).toBe(true);
     // Hanging verse is outside runs — body text should not start with a verse run.

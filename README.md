@@ -23,7 +23,7 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. **Insert** creates the **LATB PDF** when missing, or writes a **new versioned file** (`Galatians-2-20-2.pdf`, then `-3`, …) when one already exists — prior FineNotes markup stays untouched. **Regenerate** (confirm) replaces the **original** unsuffixed PDF after slide-setting changes (including **Columns**). Chapter Markdown still refreshes to **Local Bible Ref** format (plain indented poetry, `<sup>` marks — no blockquote rail) on either path. PDF verse numbers hang in a left gutter outside the poetry measure. Plugin `styles.css` styles `sup`/footnotes in Reading view. The Insert dialog’s **Columns** dropdown overrides the settings default for that PDF only.
+5. **Insert** creates the **LATB PDF** when missing, or writes a **new versioned file** (`Galatians-2-20-2.pdf`, then `-3`, …) when one already exists — prior FineNotes markup stays untouched. **Regenerate** (confirm) replaces the **original** unsuffixed PDF after slide-setting changes (including **Columns**). Chapter Markdown still refreshes to **Local Bible Ref** format (2-space / NBSP poetry indent — not 4-space code pads or `>` blockquotes) on either path. PDF hanging verse gutters apply only on poetry books (Psalm and similar); prose (Romans, …) stays flush left with inline verses. Plugin `styles.css` styles `sup`/footnotes in Reading view. The Insert dialog’s **Columns** dropdown overrides the settings default for that PDF only.
 6. Open PDF; notice shows ms + source (and the path just written). Copy/Reveal last PDF point at that path.
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs. Compatible with [Local Bible Ref](https://github.com/c4mpbellsoup/local-bible-ref) / Disciple’s Journal paths (`Bibles/ESV/…`).
@@ -74,7 +74,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | Chapter notes root | `Bibles/ESV` |
 | Write chapter Markdown | on |
 | Fetch full chapter | **on** |
-| Poetry layout fidelity | **off** (text-API approximation; on = ESV HTML `line` / `indent-line` → plain MD indents + PDF hanging gutter) |
+| Poetry layout fidelity | **off** (text-API approximation; on = ESV HTML `line` / `indent-line` → 2-space MD indents + poetry-book PDF hanging gutter) |
 | Insert vs Regenerate | **Insert** writes `-2`/`-3`… if the PDF exists; **Regenerate** overwrites the original (confirm) |
 | Open PDF after write | on |
 | Memory cache | 24 |

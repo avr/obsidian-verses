@@ -160,6 +160,8 @@ export function planSlideFit(opts: {
   geo: FitPageGeometry;
   layout?: SlideBodyLayout;
   shapedLines?: FormattedLine[];
+  /** Poetry books only — hanging verse gutter. Default false (prose flush). */
+  hangingGutter?: boolean;
 }): FitPlan {
   const layout = opts.layout ?? opts.style.bodyLayout;
   const titleSize = FIXED_TITLE_SIZE;
@@ -168,16 +170,13 @@ export function planSlideFit(opts: {
   const maxWidth = metrics.columnWidth;
   const targets = cplTargetsForColumns(cols);
   const passage = stripMarkdownArtifacts(opts.passage);
+  const hangingGutter = opts.hangingGutter === true;
 
   const measure = (bodySize: number) => {
-    const lines = wrapPassageForPdf(
-      passage,
-      layout,
-      opts.bodyFont,
-      bodySize,
-      maxWidth,
-      opts.shapedLines,
-    );
+    const lines = wrapPassageForPdf(passage, layout, opts.bodyFont, bodySize, maxWidth, {
+      shapedLines: opts.shapedLines,
+      hangingGutter,
+    });
     const lineCount = Math.max(1, lines.length);
     const perColumn = linesPerPageAt(opts.geo, bodySize, titleSize);
     const perPage = perColumn * cols;

@@ -184,12 +184,38 @@ export function shapedLinesToPassage(lines: FormattedLine[]): string {
     .trim();
 }
 
-const SPACES_PER_INDENT = 4;
+/**
+ * Chapter-MD poetry pad. CommonMark treats 4+ leading U+0020 as a code block
+ * (Romans 8 quote after v36 rendered monospace in 0.3.11). Use 2 ASCII spaces
+ * for level 1; deeper levels add NBSP so we never start with 4+ U+0020.
+ * No `>` blockquotes (orange quote rail).
+ */
+export function markdownPoetryPad(indent: number): string {
+  if (indent <= 0) return "";
+  if (indent === 1) return "  ";
+  return "  " + "\u00a0".repeat((indent - 1) * 2);
+}
+
+/** Parse leading poetry pad from chapter MD (2-space, NBSP, or legacy 4-space). */
+export function indentFromMarkdownPad(pad: string): number {
+  if (!pad) return 0;
+  const normalized = pad.replace(/\t/g, "    ");
+  const ascii = (normalized.match(/ /g) ?? []).length;
+  const nbsp = (normalized.match(/\u00a0/g) ?? []).length;
+  if (nbsp > 0) {
+    if (ascii === 2) return Math.min(2, 1 + Math.max(1, Math.round(nbsp / 2)));
+    if (ascii === 0) return Math.min(2, Math.max(1, Math.round(nbsp / 2)));
+  }
+  if (ascii >= 4) {
+    // Legacy 0.3.11: 4 ASCII spaces per half-line.
+    return Math.min(2, Math.max(1, Math.round(ascii / 4)));
+  }
+  if (ascii >= 2) return Math.min(2, Math.max(1, Math.round(ascii / 2)));
+  return 0;
+}
 
 /**
- * Markdown fidelity: plain indented poetry (4 spaces per half-line level).
- * No blockquote `>` / `>>` — those paint Obsidian’s quote rail on every line
- * and nested `>>` mangled `<sup>` verse marks in Live Preview.
+ * Markdown fidelity: plain indented poetry without code blocks or blockquotes.
  * Local Bible Ref still reads verses via `<sup>`.
  */
 export function formatShapedLinesForMarkdown(
@@ -209,16 +235,14 @@ export function formatShapedLinesForMarkdown(
       text = `**${chapter}** ${text}`;
       first = false;
     }
-    const pad =
-      line.indent > 0 ? " ".repeat(line.indent * SPACES_PER_INDENT) : "";
-    out.push(`${pad}${text}`);
+    out.push(`${markdownPoetryPad(line.indent)}${text}`);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /**
  * Reverse chapter MD poetry into shaped lines.
- * Accepts plain space indents (current) and legacy `>` / `>>` / `>>>` caches.
+ * Accepts 2-space / NBSP indents (current), legacy 4-space, and `>` / `>>` caches.
  */
 export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | null {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
@@ -227,7 +251,7 @@ export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | n
   let sawQuote = false;
   let sawSpaceIndent = false;
   for (const line of lines) {
-    if (line.trim() === "") {
+    if (/^[ \t]*$/.test(line)) {
       out.push({ text: "", indent: 0 });
       continue;
     }
@@ -246,12 +270,8 @@ export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | n
       sawQuote = true;
       out.push({ text: line.slice(1).trimStart(), indent: 0 });
     } else {
-      const m = line.match(/^([ \t]*)(.*)$/);
-      const spaces = (m?.[1] ?? "").replace(/\t/g, "    ").length;
-      const indent =
-        spaces < SPACES_PER_INDENT
-          ? 0
-          : Math.min(2, Math.max(1, Math.round(spaces / SPACES_PER_INDENT)));
+      const m = line.match(/^([ \t\u00a0]*)(.*)$/);
+      const indent = indentFromMarkdownPad(m?.[1] ?? "");
       if (indent > 0) sawSpaceIndent = true;
       if (indent >= 1) sawNested = true;
       out.push({ text: (m?.[2] ?? line).trimEnd(), indent });

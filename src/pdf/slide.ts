@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { ESV_ATTRIBUTION } from "../util/attribution";
+import { isPoetryBook } from "../util/books";
 import type { FormattedLine } from "../util/passage-format";
 import {
   lighterInk,
@@ -47,8 +48,8 @@ export interface SlidePdfResult {
 const PAGE_W = 792; // landscape letter
 const PAGE_H = 612;
 /**
- * Side margin. Body text starts at MARGIN_X + VERSE_GUTTER_PX so hanging
- * verse numbers sit in a gutter outside the poetry/prose measure.
+ * Side margin. Poetry books also reserve VERSE_GUTTER_PX inside the column
+ * so hanging verse numbers sit outside the half-line measure.
  */
 const MARGIN_X = 48;
 const MARGIN_TOP = 44;
@@ -64,8 +65,8 @@ const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
  * Build a LATB-style verse PDF.
  * Title size is fixed across pages/passages. Body auto-fits.
  * Biblical layout preserves ESV paragraphs + modest poetry indent
- * (not verse-per-line). Leading verse numbers hang in a left gutter
- * outside the text measure so poetry left-aligns as one column.
+ * (not verse-per-line). Hanging verse gutters apply only on poetry books
+ * (Psalm and similar); prose (Romans, …) is flush left with inline verses.
  * Multi-column pages fill left → right, then next page.
  */
 export async function buildVerseSlidePdf(
@@ -102,12 +103,14 @@ export async function buildVerseSlidePdfDetailed(
     footerReserve: FOOTER_RESERVE,
   };
 
+  const hangingGutter = isPoetryBook(input.canonical);
   const plan = planSlideFit({
     passage: input.passage,
     style,
     bodyFont,
     geo,
     shapedLines: input.shapedLines,
+    hangingGutter,
   });
   const pages = paginateLines(plan.lines, plan.linesPerPage);
 
@@ -202,8 +205,8 @@ export async function buildVerseSlidePdfDetailed(
 }
 
 /**
- * Draw one wrapped line: hanging verse in the gutter (left of the text
- * measure), poetry indent inside the measure, mid-line verses inline.
+ * Draw one wrapped line. Poetry books: hanging verse in gutter + indent.
+ * Prose: flush left, all verses inline.
  */
 function drawBodyLine(opts: {
   page: PDFPage;
@@ -222,15 +225,18 @@ function drawBodyLine(opts: {
   const verseSize = opts.bodySize * VERSE_SIZE_RATIO;
   const verseLift = opts.bodySize * VERSE_LIFT_RATIO;
   const verseGap = opts.bodySize * VERSE_GAP_RATIO;
-  const textOrigin = opts.colX + VERSE_GUTTER_PX + opts.line.indentPx;
+  const gutter =
+    opts.line.gutterPx ??
+    (opts.line.hangingVerse != null ? VERSE_GUTTER_PX : 0);
+  const textOrigin = opts.colX + gutter + opts.line.indentPx;
 
-  if (opts.line.hangingVerse != null) {
+  if (opts.line.hangingVerse != null && gutter > 0) {
     const label = String(opts.line.hangingVerse);
     const numW = opts.bodyFont.widthOfTextAtSize(label, verseSize);
     // Right-align in the gutter so numbers sit just outside the text column.
     const numX = Math.max(
       opts.colX,
-      opts.colX + VERSE_GUTTER_PX - numW - Math.max(2, verseGap),
+      opts.colX + gutter - numW - Math.max(2, verseGap),
     );
     opts.page.drawText(label, {
       x: numX,
