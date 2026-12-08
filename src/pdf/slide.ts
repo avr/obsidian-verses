@@ -9,7 +9,12 @@ import {
   type TextRun,
 } from "../util/verse-marks";
 import { paginateLines, planSlideFit, type FitPageGeometry } from "./fit";
-import { sanitizePdfText, wrapText, type WrappedLine } from "./layout";
+import {
+  sanitizePdfText,
+  VERSE_GUTTER_PX,
+  wrapText,
+  type WrappedLine,
+} from "./layout";
 import {
   DEFAULT_SLIDE_STYLE,
   FIXED_TITLE_SIZE,
@@ -41,7 +46,10 @@ export interface SlidePdfResult {
 
 const PAGE_W = 792; // landscape letter
 const PAGE_H = 612;
-/** Modest side margin — poetry indent is separate and capped. */
+/**
+ * Side margin. Body text starts at MARGIN_X + VERSE_GUTTER_PX so hanging
+ * verse numbers sit in a gutter outside the poetry/prose measure.
+ */
 const MARGIN_X = 48;
 const MARGIN_TOP = 44;
 const MARGIN_BOTTOM = 68;
@@ -56,7 +64,8 @@ const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
  * Build a LATB-style verse PDF.
  * Title size is fixed across pages/passages. Body auto-fits.
  * Biblical layout preserves ESV paragraphs + modest poetry indent
- * (not verse-per-line, and not raw ESV leading-space gutters).
+ * (not verse-per-line). Leading verse numbers hang in a left gutter
+ * outside the text measure so poetry left-aligns as one column.
  * Multi-column pages fill left → right, then next page.
  */
 export async function buildVerseSlidePdf(
@@ -160,11 +169,15 @@ export async function buildVerseSlidePdfDetailed(
 
       for (const line of colLines) {
         if (y - lineHeight < bodyBottom) break;
-        if (line.text !== "" || (line.runs?.length ?? 0) > 0) {
+        if (
+          line.text !== "" ||
+          (line.runs?.length ?? 0) > 0 ||
+          line.hangingVerse != null
+        ) {
           drawBodyLine({
             page,
             line,
-            x: colX + line.indentPx,
+            colX,
             baseline: y - plan.bodySize,
             bodySize: plan.bodySize,
             bodyFont,
@@ -188,11 +201,14 @@ export async function buildVerseSlidePdfDetailed(
   };
 }
 
-/** Draw one wrapped line with LATB superscript verse numbers (no brackets). */
+/**
+ * Draw one wrapped line: hanging verse in the gutter (left of the text
+ * measure), poetry indent inside the measure, mid-line verses inline.
+ */
 function drawBodyLine(opts: {
   page: PDFPage;
   line: WrappedLine;
-  x: number;
+  colX: number;
   baseline: number;
   bodySize: number;
   bodyFont: PDFFont;
@@ -203,11 +219,29 @@ function drawBodyLine(opts: {
     opts.line.runs?.length
       ? opts.line.runs
       : [{ kind: "text", text: opts.line.text }];
-  let x = opts.x;
   const verseSize = opts.bodySize * VERSE_SIZE_RATIO;
   const verseLift = opts.bodySize * VERSE_LIFT_RATIO;
   const verseGap = opts.bodySize * VERSE_GAP_RATIO;
+  const textOrigin = opts.colX + VERSE_GUTTER_PX + opts.line.indentPx;
 
+  if (opts.line.hangingVerse != null) {
+    const label = String(opts.line.hangingVerse);
+    const numW = opts.bodyFont.widthOfTextAtSize(label, verseSize);
+    // Right-align in the gutter so numbers sit just outside the text column.
+    const numX = Math.max(
+      opts.colX,
+      opts.colX + VERSE_GUTTER_PX - numW - Math.max(2, verseGap),
+    );
+    opts.page.drawText(label, {
+      x: numX,
+      y: opts.baseline + verseLift,
+      size: verseSize,
+      font: opts.bodyFont,
+      color: opts.verseRgb,
+    });
+  }
+
+  let x = textOrigin;
   for (const run of runs) {
     if (run.kind === "verse") {
       const label = String(run.n);

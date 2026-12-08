@@ -11,12 +11,12 @@ import { toLocalBibleRefVerseMarks } from "./verse-marks";
 /**
  * Shared ESV passage normalization for PDF slides and chapter Markdown.
  *
- * Chapter Markdown follows Local Bible Ref / markdown-webp
- * (Romans 8 + Psalms 18 raw samples):
- * - `<sup>n</sup>` verse marks
- * - poetry as continuous `>` lines (Psalms 18)
+ * Chapter Markdown follows Local Bible Ref paths + `<sup>n</sup>` marks:
+ * - poetry as plain indented lines (4 spaces per half-line) — not `>` /
+ *   `>>` blockquotes (those paint Obsidian’s quote rail; WEBP used `>` but
+ *   Aaron wants plain indent for reading)
  * - `[^ref_n]` for ESV footnotes / crossrefs when present
- * PDF slides stay LATB (separate pipeline; still uses `[n]` runs).
+ * PDF slides stay LATB (separate pipeline; hanging gutter + `[n]` runs).
  */
 
 export interface FormattedLine {
@@ -108,14 +108,16 @@ export interface FormatMarkdownOptions {
   chapter?: number;
   footnotes?: EsvFootnote[];
   crossrefs?: EsvCrossref[];
-  /** HTML poetry fidelity lines (`>` / `>>` / `>>>`). */
+  /** HTML poetry fidelity lines (plain space indents). */
   shapedLines?: FormattedLine[];
 }
 
+const SPACES_PER_INDENT = 4;
+
 /**
- * Local Bible Ref / markdown-webp chapter body.
- * Spec examples: Romans 8 (prose + quote block), Psalms 18 (all `>` poetry).
- * With shapedLines: esv.org-style half-line indents as nested blockquotes.
+ * Local Bible Ref chapter body.
+ * Prose paragraphs stay flush; poetry / indented lines use plain spaces
+ * (no Markdown blockquotes). With shapedLines: esv.org half-line indents.
  */
 export function formatPassageForMarkdown(
   raw: string,
@@ -153,8 +155,7 @@ export function formatPassageForMarkdown(
 
     const flushPara = () => {
       if (para.length === 0) return;
-      const text = toLocalBibleRefVerseMarks(para.join(" "));
-      out.push(mostlyPoetry ? `> ${text}` : text);
+      out.push(toLocalBibleRefVerseMarks(para.join(" ")));
       para = [];
     };
 
@@ -166,7 +167,9 @@ export function formatPassageForMarkdown(
       }
       if (line.indent > 0 || mostlyPoetry) {
         flushPara();
-        out.push(`> ${toLocalBibleRefVerseMarks(line.text)}`);
+        const pad =
+          line.indent > 0 ? " ".repeat(line.indent * SPACES_PER_INDENT) : "";
+        out.push(`${pad}${toLocalBibleRefVerseMarks(line.text)}`);
         continue;
       }
       para.push(line.text);
@@ -188,8 +191,6 @@ export function formatPassageForMarkdown(
   );
   md = applied.md;
 
-  // Nested poetry chapter number: also allow >> / >>> first lines.
-
   const defs = [
     ...formatFootnoteDefinitions(footnotes).split("\n").filter(Boolean),
     ...applied.definitions,
@@ -200,12 +201,15 @@ export function formatPassageForMarkdown(
   return md;
 }
 
-/** Insert `**N** ` before the first verse mark (prose or first blockquote line). */
+/** Insert `**N** ` before the first verse mark (prose or first poetry line). */
 export function prependChapterNumber(md: string, chapter: number): string {
   const tag = `**${chapter}** `;
+  // Legacy blockquote caches (pre-0.3.11).
   if (md.startsWith(">>> ")) return `>>> ${tag}${md.slice(4)}`;
   if (md.startsWith(">> ")) return `>> ${tag}${md.slice(3)}`;
   if (md.startsWith("> ")) return `> ${tag}${md.slice(2)}`;
+  const spaced = md.match(/^([ \t]+)([\s\S]*)$/);
+  if (spaced) return `${spaced[1]}${tag}${spaced[2]}`;
   return tag + md;
 }
 

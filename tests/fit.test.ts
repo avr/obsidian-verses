@@ -114,18 +114,20 @@ describe("planSlideFit CPL", () => {
     });
     expect(plan.fitted).toBe(true);
     expect(plan.titleSize).toBe(FIXED_TITLE_SIZE);
-    const verseNums = plan.lines.flatMap((l) =>
-      l.runs.filter((r) => r.kind === "verse").map((r) => (r.kind === "verse" ? r.n : 0)),
-    );
+    const verseNumsOf = (lines: typeof plan.lines) =>
+      lines.flatMap((l) => [
+        ...(l.hangingVerse != null ? [l.hangingVerse] : []),
+        ...l.runs
+          .filter((r) => r.kind === "verse")
+          .map((r) => (r.kind === "verse" ? r.n : 0)),
+      ]);
+    const verseNums = verseNumsOf(plan.lines);
     expect(verseNums).toContain(14);
     expect(verseNums).toContain(1);
     if (plan.pageCount > 1) {
       const pages = paginateLines(plan.lines, plan.linesPerPage);
       expect(pages.length).toBe(plan.pageCount);
-      const pagedVerses = pages.flat().flatMap((l) =>
-        l.runs.filter((r) => r.kind === "verse").map((r) => (r.kind === "verse" ? r.n : 0)),
-      );
-      expect(pagedVerses).toContain(14);
+      expect(verseNumsOf(pages.flat())).toContain(14);
     }
   });
 
@@ -148,10 +150,13 @@ describe("planSlideFit CPL", () => {
       bodyFont: fakeFont(0.4),
       geo: GEO,
     });
-    const verseLines = (plan: typeof biblical) =>
-      plan.lines.filter((l) => l.runs.some((r) => r.kind === "verse")).length;
-    expect(verseLines(vpl)).toBeGreaterThanOrEqual(3);
-    expect(verseLines(biblical)).toBeLessThan(verseLines(vpl));
+    const verseStarts = (plan: typeof biblical) =>
+      plan.lines.filter(
+        (l) =>
+          l.hangingVerse != null || l.runs.some((r) => r.kind === "verse"),
+      ).length;
+    expect(verseStarts(vpl)).toBeGreaterThanOrEqual(3);
+    expect(verseStarts(biblical)).toBeLessThan(verseStarts(vpl));
   });
 
   it("respects autoFit off (fixed default size)", () => {

@@ -50,11 +50,15 @@ export function toLatbVerseMarks(text: string): string {
 }
 
 /**
- * Local Bible Ref verse marks: `<sup>n</sup>`
+ * Local Bible Ref verse marks: `<sup>n</sup>` (always HTML, never bare digits
+ * or leftover `[n]` — Obsidian Live Preview was inconsistent when poetry used
+ * nested `>>` blockquotes around mixed marks).
  * @see https://github.com/c4mpbellsoup/local-bible-ref#bible-markdown-format
  */
 export function toLocalBibleRefVerseMarks(text: string): string {
-  return text.replace(/\[(\d+)\]/g, (_m, digits: string) => `<sup>${digits}</sup>`);
+  return text
+    .replace(/<sup>\s*(\d+)\s*<\/sup>/gi, "<sup>$1</sup>")
+    .replace(/\[(\d+)\]/g, (_m, digits: string) => `<sup>${digits}</sup>`);
 }
 
 /** Verse glyph size relative to body (LATB ~ half / slightly larger). */

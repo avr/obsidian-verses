@@ -15,12 +15,23 @@ export interface WrappedLine {
   /** Plain fallback (joined run text without brackets for tests). */
   text: string;
   runs: TextRun[];
-  /** Extra left offset in PDF points for poetry / quotes. */
+  /** Extra left offset in PDF points for poetry / quotes (inside the text measure). */
   indentPx: number;
+  /**
+   * Verse number drawn in the left gutter, outside the poetry/prose measure.
+   * Only set when the logical line began with `[n]` — mid-line verses stay inline.
+   */
+  hangingVerse?: number;
 }
 
 /** Points of left inset per poetry indent level (modest — not raw ESV spaces). */
 export const INDENT_PX_PER_LEVEL = 18;
+
+/**
+ * Left gutter reserved for hanging verse numbers so poetry text left-aligns
+ * as one measure (numbers sit outside, not inline in the first indent).
+ */
+export const VERSE_GUTTER_PX = 22;
 
 function runWidth(run: TextRun, font: PdfFont, bodySize: number): number {
   if (run.kind === "verse") {
@@ -146,7 +157,8 @@ export function wrapRuns(
 /**
  * Prepare + wrap passage for PDF. Biblical keeps ESV paragraph/poetry
  * structure; verse-per-line forces one verse start per block.
- * Verse markers stay as runs for LATB superscript drawing.
+ * Leading `[n]` becomes a hanging gutter number; mid-line markers stay
+ * as inline LATB superscript runs inside the text measure.
  */
 export function wrapPassageForPdf(
   passage: string,
@@ -164,16 +176,32 @@ export function wrapPassageForPdf(
       }))
     : linesForLayout(sanitizePdfText(passage), layout);
   const out: WrappedLine[] = [];
+  const textMeasure = Math.max(40, maxWidth - VERSE_GUTTER_PX);
   for (const line of prepared) {
     if (line.text === "") {
       out.push({ text: "", runs: [{ kind: "text", text: "" }], indentPx: 0 });
       continue;
     }
     const indentPx = line.indent * INDENT_PX_PER_LEVEL;
-    const width = Math.max(40, maxWidth - indentPx);
-    out.push(...wrapRuns(line.text, font, size, width, indentPx));
+    const width = Math.max(40, textMeasure - indentPx);
+    const peeled = peelLeadingVerse(line.text);
+    const wrapped = wrapRuns(peeled.body, font, size, width, indentPx);
+    if (wrapped.length && peeled.verse != null) {
+      wrapped[0]!.hangingVerse = peeled.verse;
+    }
+    out.push(...wrapped);
   }
   return out;
+}
+
+/** Pull a leading `[n]` off a logical line for the hanging gutter. */
+export function peelLeadingVerse(text: string): {
+  verse: number | null;
+  body: string;
+} {
+  const m = /^\[(\d+)\]\s*/.exec(text);
+  if (!m) return { verse: null, body: text };
+  return { verse: Number(m[1]), body: text.slice(m[0].length) };
 }
 
 /** Footer / chrome wrapping (plain text, no verse runs). */

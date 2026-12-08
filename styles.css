@@ -45,10 +45,9 @@
 }
 
 /*
- * Local Bible Ref / markdown-webp Reading view
- * (verse <sup>, poetry blockquotes, footnote refs).
- * Scoped lightly so other notes stay untouched except shared MD elements
- * inside Bible chapter notes under Bibles/.
+ * Local Bible Ref Reading view (verse <sup>, footnote refs).
+ * Poetry is plain indented lines (no blockquote rail). Blockquote rules
+ * remain only for user-authored quotes elsewhere in the vault.
  */
 .markdown-preview-view sup,
 .markdown-rendered sup {
@@ -58,25 +57,6 @@
   font-weight: 600;
   opacity: 0.85;
   padding-inline: 0.05em;
-}
-
-.markdown-preview-view blockquote,
-.markdown-rendered blockquote {
-  border-left: 2px solid var(--text-muted);
-  margin-inline: 0.25em 0;
-  padding-inline: 0.9em;
-  color: var(--text-normal);
-  font-style: normal;
-}
-
-.markdown-preview-view blockquote p,
-.markdown-rendered blockquote p {
-  margin-block: 0.15em;
-}
-
-.markdown-preview-view blockquote + blockquote,
-.markdown-rendered blockquote + blockquote {
-  margin-top: -0.35em;
 }
 
 .markdown-preview-view .footnote-ref,

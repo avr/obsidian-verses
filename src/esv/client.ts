@@ -16,7 +16,7 @@ export interface EsvPassage {
   crossrefs: EsvCrossref[];
   /**
    * When poetry fidelity is on and HTML parsed, shaped line/indent structure.
-   * Absent for text-approx mode or cache hits without nested `>>`.
+   * Absent for text-approx mode or cache hits without shaped half-line indents.
    */
   shapedLines?: FormattedLine[];
   fetchedAt: number;
