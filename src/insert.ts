@@ -6,6 +6,10 @@ import {
 } from "./cache/verse-notes";
 import { EsvApiError, fetchEsvPassage, type EsvPassage } from "./esv/client";
 import { buildVerseSlidePdfDetailed } from "./pdf/slide";
+import {
+  normalizeSlideStyle,
+  type SlideStyle,
+} from "./pdf/style";
 import { getEsvApiKey } from "./secrets";
 import type { ScriptureInsertSettings } from "./settings";
 import {
@@ -38,6 +42,8 @@ export interface InsertOptions {
    * Default false: reuse the vault PDF if present; only create when missing.
    */
   regeneratePdf?: boolean;
+  /** Per-insert slide overrides (e.g. dialog Columns). Merged over settings. */
+  slideStyle?: Partial<SlideStyle>;
 }
 
 /** Last successful PDF path (for FineNotes handoff helpers). */
@@ -156,7 +162,14 @@ export async function insertScripturePassage(
   };
 
   const regeneratePdf = options.regeneratePdf === true;
-  const pdf = await writePdf(app, settings, slide, { overwrite: regeneratePdf });
+  const slideStyle = normalizeSlideStyle({
+    ...settings.slideStyle,
+    ...(options.slideStyle ?? {}),
+  });
+  const pdf = await writePdf(app, settings, slide, {
+    overwrite: regeneratePdf,
+    slideStyle,
+  });
   lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
@@ -228,7 +241,7 @@ async function writePdf(
   app: App,
   settings: ScriptureInsertSettings,
   passage: EsvPassage,
-  opts: { overwrite: boolean },
+  opts: { overwrite: boolean; slideStyle: SlideStyle },
 ): Promise<{
   path: string;
   pageCount: number;
@@ -255,7 +268,7 @@ async function writePdf(
   const detailed = await buildVerseSlidePdfDetailed({
     canonical: passage.canonical,
     passage: passage.passage,
-    style: settings.slideStyle,
+    style: opts.slideStyle,
     shapedLines: passage.shapedLines,
   });
   const copy = new Uint8Array(detailed.bytes.byteLength);

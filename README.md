@@ -23,7 +23,7 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. **Insert** creates the **LATB PDF** when missing, or **keeps** an existing citation PDF (FineNotes markup safe). **Regenerate** (confirm) replaces the original PDF after slide-setting changes. Chapter Markdown still refreshes to **markdown-webp / Local Bible Ref** format on either path. Plugin `styles.css` styles poetry/sup/footnotes in Reading view.
+5. **Insert** creates the **LATB PDF** when missing, or **keeps** an existing citation PDF (FineNotes markup safe). **Regenerate** (confirm) replaces the original PDF after slide-setting changes (including **Columns**). Chapter Markdown still refreshes to **markdown-webp / Local Bible Ref** format on either path. Plugin `styles.css` styles poetry/sup/footnotes in Reading view. The Insert dialog’s **Columns** dropdown overrides the settings default for that PDF only.
 6. Open PDF; notice shows ms + source (and whether the PDF was kept vs rewritten).
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs. Compatible with [Local Bible Ref](https://github.com/c4mpbellsoup/local-bible-ref) / Disciple’s Journal paths (`Bibles/ESV/…`).
@@ -78,7 +78,7 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | Insert vs Regenerate | **Insert** keeps an existing PDF; **Regenerate** overwrites the original (confirm) |
 | Open PDF after write | on |
 | Memory cache | 24 |
-| PDF auto-fit / font / title caps / layout / colors | on / serif / caps / biblical / warm paper |
+| PDF auto-fit / font / title caps / layout / columns / colors | on / serif / caps / biblical / **1** / warm paper |
 
 ## Develop
 

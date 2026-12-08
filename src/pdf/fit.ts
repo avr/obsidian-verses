@@ -1,4 +1,5 @@
 import {
+  COLUMN_GAP,
   DEFAULT_BODY_SIZE,
   FIXED_TITLE_SIZE,
   LINE_GAP,
@@ -7,7 +8,9 @@ import {
   MIN_BODY_SIZE,
   MIN_CPL,
   TARGET_CPL,
+  normalizeColumns,
   type SlideBodyLayout,
+  type SlideColumns,
   type SlideStyle,
 } from "./style";
 import {
@@ -28,17 +31,29 @@ export interface FitPageGeometry {
   footerReserve: number;
 }
 
+export interface ColumnMetrics {
+  columns: SlideColumns;
+  gap: number;
+  columnWidth: number;
+  contentWidth: number;
+}
+
 export interface FitPlan {
   bodySize: number;
   /** Always FIXED_TITLE_SIZE — does not scale with body. */
   titleSize: number;
   /** Wrapped lines for the whole passage at bodySize. */
   lines: WrappedLine[];
-  /** How many body lines fit in the content box at this size. */
+  /** How many body lines fit in one column at this size. */
+  linesPerColumn: number;
+  /** linesPerColumn × columns — total body lines that fit on one page. */
   linesPerPage: number;
   pageCount: number;
-  /** Estimated characters per line at bodySize. */
+  /** Estimated characters per line in one column at bodySize. */
   cpl: number;
+  columns: SlideColumns;
+  columnWidth: number;
+  columnGap: number;
   /** True when auto-fit chose a size. */
   fitted: boolean;
 }
@@ -65,6 +80,41 @@ export function linesPerPageAt(
   return Math.max(1, Math.floor(box / lineHeight));
 }
 
+/** Content width and per-column measure for Bible-style columns. */
+export function columnMetrics(
+  geo: FitPageGeometry,
+  columns: number,
+): ColumnMetrics {
+  const cols = normalizeColumns(columns);
+  const contentWidth = Math.max(40, geo.width - geo.marginX * 2);
+  const gap = cols > 1 ? COLUMN_GAP : 0;
+  const columnWidth = Math.max(
+    40,
+    (contentWidth - gap * (cols - 1)) / cols,
+  );
+  return { columns: cols, gap, columnWidth, contentWidth };
+}
+
+/**
+ * Scale CPL targets for multi-column measures so 2-col stays Bible-readable
+ * (~50 CPL) instead of chasing full-page 100 CPL with tiny type.
+ */
+export function cplTargetsForColumns(columns: number): {
+  target: number;
+  min: number;
+  max: number;
+} {
+  const cols = normalizeColumns(columns);
+  if (cols === 1) {
+    return { target: TARGET_CPL, min: MIN_CPL, max: MAX_CPL };
+  }
+  return {
+    target: Math.max(40, Math.round(TARGET_CPL / cols)),
+    min: Math.max(32, Math.round(MIN_CPL / cols)),
+    max: Math.max(55, Math.round(MAX_CPL / cols)),
+  };
+}
+
 /** Estimate characters that fit on one line at this size. */
 export function estimateCpl(
   font: PdfFont,
@@ -79,19 +129,21 @@ export function estimateCpl(
 }
 
 /**
- * Baseline size near TARGET_CPL (80–120 preferred).
+ * Baseline size near target CPL for the column measure.
  * Short passages may grow larger from here to fill vertical space.
  */
 export function bodySizeForTargetCpl(
   font: PdfFont,
   maxWidth: number,
+  columns: number = 1,
 ): number {
+  const targets = cplTargetsForColumns(columns);
   let best = DEFAULT_BODY_SIZE;
   let bestScore = Number.POSITIVE_INFINITY;
   for (let size = MIN_BODY_SIZE; size <= MAX_BODY_SIZE + 1e-9; size += 0.5) {
     const cpl = estimateCpl(font, size, maxWidth);
-    let score = Math.abs(cpl - TARGET_CPL);
-    if (cpl >= MIN_CPL && cpl <= MAX_CPL) score -= 500;
+    let score = Math.abs(cpl - targets.target);
+    if (cpl >= targets.min && cpl <= targets.max) score -= 500;
     score += Math.abs(size - DEFAULT_BODY_SIZE) * 0.05;
     if (score < bestScore) {
       bestScore = score;
@@ -111,7 +163,10 @@ export function planSlideFit(opts: {
 }): FitPlan {
   const layout = opts.layout ?? opts.style.bodyLayout;
   const titleSize = FIXED_TITLE_SIZE;
-  const maxWidth = opts.geo.width - opts.geo.marginX * 2;
+  const cols = normalizeColumns(opts.style.columns);
+  const metrics = columnMetrics(opts.geo, cols);
+  const maxWidth = metrics.columnWidth;
+  const targets = cplTargetsForColumns(cols);
   const passage = stripMarkdownArtifacts(opts.passage);
 
   const measure = (bodySize: number) => {
@@ -124,16 +179,21 @@ export function planSlideFit(opts: {
       opts.shapedLines,
     );
     const lineCount = Math.max(1, lines.length);
-    const perPage = linesPerPageAt(opts.geo, bodySize, titleSize);
+    const perColumn = linesPerPageAt(opts.geo, bodySize, titleSize);
+    const perPage = perColumn * cols;
     const pageCount = Math.max(1, Math.ceil(lineCount / perPage));
     const cpl = estimateCpl(opts.bodyFont, bodySize, maxWidth);
     return {
       bodySize,
       titleSize,
       lines,
+      linesPerColumn: perColumn,
       linesPerPage: perPage,
       pageCount,
       cpl,
+      columns: cols,
+      columnWidth: metrics.columnWidth,
+      columnGap: metrics.gap,
     };
   };
 
@@ -142,17 +202,17 @@ export function planSlideFit(opts: {
     return { ...fixed, fitted: false };
   }
 
-  // 1) CPL baseline (~100) — comfortable line length for any passage length.
-  const baseSize = bodySizeForTargetCpl(opts.bodyFont, maxWidth);
+  // 1) CPL baseline for the column measure.
+  const baseSize = bodySizeForTargetCpl(opts.bodyFont, maxWidth, cols);
   let best = measure(baseSize);
 
   // 2) Short passages: grow body to fill the slide while staying on one page
-  //    and keeping CPL ≥ MIN_CPL (don't stretch past readable width).
+  //    and keeping CPL ≥ min for this column count.
   if (best.pageCount === 1) {
     for (let size = baseSize + 0.5; size <= MAX_BODY_SIZE + 1e-9; size += 0.5) {
       const plan = measure(size);
       if (plan.pageCount > 1) break;
-      if (plan.cpl < MIN_CPL) break;
+      if (plan.cpl < targets.min) break;
       best = plan;
     }
   }

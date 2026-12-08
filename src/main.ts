@@ -1,6 +1,7 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
 import { getLastVersePdfPath, insertScripturePassage } from "./insert";
+import type { SlideStyle } from "./pdf/style";
 import {
   DEFAULT_SECRET_ID,
   normalizeSettings,
@@ -88,14 +89,25 @@ export default class ObsidianVersesPlugin extends Plugin {
   }
 
   promptAndInsert(): void {
-    new ReferenceModal(this.app, (ref, mode) => {
-      void this.runInsert(ref, { regeneratePdf: mode === "regenerate" });
-    }).open();
+    new ReferenceModal(
+      this.app,
+      (result) => {
+        void this.runInsert(result.reference, {
+          regeneratePdf: result.mode === "regenerate",
+          slideStyle: { columns: result.columns },
+        });
+      },
+      "",
+      { columns: this.settings.slideStyle.columns },
+    ).open();
   }
 
   async runInsert(
     reference: string,
-    options: { regeneratePdf?: boolean } = {},
+    options: {
+      regeneratePdf?: boolean;
+      slideStyle?: Partial<SlideStyle>;
+    } = {},
   ): Promise<void> {
     try {
       await insertScripturePassage(

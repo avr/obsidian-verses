@@ -174,8 +174,70 @@ describe("slide style defaults", () => {
     expect(s.slideStyle.fontFamily).toBe("serif");
     expect(s.slideStyle.titleAllCaps).toBe(true);
     expect(s.slideStyle.bodyLayout).toBe("biblical");
+    expect(s.slideStyle.columns).toBe(1);
     expect(s.slideStyle.backgroundColor).toBe("#f7f4ef");
     expect(s.slideStyle.textColor).toBe("#1a1a1a");
     expect(DEFAULT_SETTINGS.slideStyle.autoFit).toBe(true);
+    expect(DEFAULT_SETTINGS.slideStyle.columns).toBe(1);
+  });
+
+  it("clamps invalid columns to 1", () => {
+    const s = normalizeSettings({
+      slideStyle: { columns: 9 as unknown as 1 },
+    });
+    expect(s.slideStyle.columns).toBe(1);
+    const two = normalizeSettings({
+      slideStyle: { columns: 2 },
+    });
+    expect(two.slideStyle.columns).toBe(2);
+  });
+});
+
+describe("planSlideFit columns", () => {
+  it("uses a narrower measure and more lines per page for 2 columns", () => {
+    const font = fakeFont(0.45);
+    const passage =
+      "[1] There is therefore now no condemnation for those who are in Christ Jesus. [2] For the law of the Spirit of life has set you free in Christ Jesus from the law of sin and death. [3] For God has done what the law, weakened by the flesh, could not do. [4] By sending his own Son in the likeness of sinful flesh and for sin, he condemned sin in the flesh.";
+    const one = planSlideFit({
+      passage,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, columns: 1 },
+      bodyFont: font,
+      geo: GEO,
+    });
+    const two = planSlideFit({
+      passage,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, columns: 2 },
+      bodyFont: font,
+      geo: GEO,
+    });
+    expect(two.columns).toBe(2);
+    expect(two.columnWidth).toBeLessThan(one.columnWidth);
+    expect(two.linesPerPage).toBe(two.linesPerColumn * 2);
+    expect(two.linesPerPage).toBeGreaterThan(one.linesPerPage);
+    // Narrower column → more wrapped lines for the same prose.
+    expect(two.lines.length).toBeGreaterThan(one.lines.length);
+  });
+
+  it("keeps poetry indent and still fills a short 2-col slide", () => {
+    const font = fakeFont(0.45);
+    const plan = planSlideFit({
+      passage: `[1] The LORD is my shepherd; I shall not want.
+    He makes me lie down in green pastures.
+[2] He leads me beside still waters.
+[3] He restores my soul.
+[4] Even though I walk through the valley of the shadow of death, I will fear no evil.`,
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        autoFit: true,
+        bodyLayout: "biblical",
+        columns: 2,
+      },
+      bodyFont: font,
+      geo: GEO,
+    });
+    expect(plan.columns).toBe(2);
+    expect(plan.pageCount).toBe(1);
+    expect(plan.lines.some((l) => l.indentPx > 0)).toBe(true);
+    expect(plan.fitted).toBe(true);
   });
 });
