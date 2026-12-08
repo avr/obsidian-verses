@@ -16,7 +16,7 @@ describe("Local Bible Ref chapter shape", () => {
 [36] As it is written,
     "For your sake we are being killed all the day long;
     we are regarded as sheep to be slaughtered."
-[37] No, in all these things we are more than conquerors.`;
+    [37] No, in all these things we are more than conquerors.`;
     const body = formatPassageForMarkdown(raw, 8);
     expect(body).toMatch(/^\*\*8\*\* <sup>1<\/sup>/);
     expect(body).toContain("<sup>2</sup>");
@@ -24,7 +24,8 @@ describe("Local Bible Ref chapter shape", () => {
     expect(body).toMatch(/^ {2}"For your sake/m);
     expect(body.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
     expect(body.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
-    expect(body).toContain("<sup>37</sup>");
+    expect(body).toMatch(/^<sup>37<\/sup> /m);
+    expect(body).not.toMatch(/^ {2}<sup>37<\/sup>/m);
   });
 
   it("emits plain indented Psalms poetry (no blockquote rail / code pad)", () => {

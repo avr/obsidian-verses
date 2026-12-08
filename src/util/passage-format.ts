@@ -33,6 +33,26 @@ export function indentLevelFromLeadingSpaces(spaces: number): number {
   return Math.min(MAX_INDENT_LEVEL, Math.max(1, Math.round(spaces / 4)));
 }
 
+/** True when ≥75% of non-blank lines carry poetry/quote indent. */
+export function mostlyPoetryLines(lines: FormattedLine[]): boolean {
+  const nonempty = lines.filter((l) => l.text);
+  return (
+    nonempty.length > 0 &&
+    nonempty.filter((l) => l.indent > 0).length >= nonempty.length * 0.75
+  );
+}
+
+/**
+ * ESV text often leaves poetry leading spaces on the verse after a quote
+ * (Romans 8:37 after the v36 citation). In prose chapters those verse-start
+ * lines must be flush; poetry books keep indented verse starts (Psalm half-lines).
+ */
+export function flushProseVerseStarts(lines: FormattedLine[]): FormattedLine[] {
+  return lines.map((l) =>
+    l.indent > 0 && /^\[\d+\]/.test(l.text) ? { ...l, indent: 0 } : l,
+  );
+}
+
 export function linesForBiblical(raw: string): FormattedLine[] {
   const lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const out: FormattedLine[] = [];
@@ -132,7 +152,11 @@ export function formatPassageForMarkdown(
 
   let md: string;
   if (opts.shapedLines?.length) {
-    const marked = opts.shapedLines.map((l) => ({
+    const poetry = mostlyPoetryLines(opts.shapedLines);
+    const shaped = poetry
+      ? opts.shapedLines
+      : flushProseVerseStarts(opts.shapedLines);
+    const marked = shaped.map((l) => ({
       ...l,
       text: l.text
         ? toLocalBibleRefFootnoteMarks(l.text, footnotes)
@@ -145,11 +169,11 @@ export function formatPassageForMarkdown(
     );
   } else {
     const withFootnoteMarks = toLocalBibleRefFootnoteMarks(raw, footnotes);
-    const lines = linesForBiblical(withFootnoteMarks);
-    const mostlyPoetry =
-      lines.filter((l) => l.text).length > 0 &&
-      lines.filter((l) => l.text && l.indent > 0).length >=
-        lines.filter((l) => l.text).length * 0.75;
+    const rawLines = linesForBiblical(withFootnoteMarks);
+    const mostlyPoetry = mostlyPoetryLines(rawLines);
+    const lines = mostlyPoetry
+      ? rawLines
+      : flushProseVerseStarts(rawLines);
 
     const out: string[] = [];
     let para: string[] = [];
