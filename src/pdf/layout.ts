@@ -1,5 +1,9 @@
 import type { SlideBodyLayout } from "./style";
-import { linesForLayout, type FormattedLine } from "../util/passage-format";
+import {
+  flushProseVerseStarts,
+  linesForLayout,
+  type FormattedLine,
+} from "../util/passage-format";
 import {
   parseRuns,
   VERSE_GAP_RATIO,
@@ -188,13 +192,18 @@ export function wrapPassageForPdf(
     : (shapedLinesOrOpts ?? {});
   const hanging = opts.hangingGutter === true;
   const gutterPx = hanging ? VERSE_GUTTER_PX : 0;
-  const prepared =
+  const rawPrepared =
     opts.shapedLines?.length ?
       opts.shapedLines.map((l) => ({
         text: sanitizePdfText(l.text),
         indent: l.indent,
       }))
     : linesForLayout(sanitizePdfText(passage), layout);
+  // Prose slides: drop leftover poetry spaces on verse starts after a quote
+  // (Romans 8:37). Poetry books keep hanging-gutter half-line indents.
+  const prepared = hanging
+    ? rawPrepared
+    : flushProseVerseStarts(rawPrepared);
   const out: WrappedLine[] = [];
   const textMeasure = Math.max(40, maxWidth - gutterPx);
   for (const line of prepared) {

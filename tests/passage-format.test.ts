@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   biblicalHasInlineVerses,
+  flushProseVerseStarts,
   formatPassageForMarkdown,
   indentLevelFromLeadingSpaces,
   linesForBiblical,
   linesForVersePerLine,
+  mostlyPoetryLines,
   prependChapterNumber,
 } from "../src/util/passage-format";
 
@@ -45,6 +47,30 @@ describe("biblical vs verse-per-line", () => {
     expect(poetry.length).toBeGreaterThan(0);
     expect(poetry[0]!.indent).toBe(1);
     expect(poetry.every((l) => l.indent <= 2)).toBe(true);
+  });
+
+  it("flushes ESV leftover poetry spaces on prose verse starts after a quote", () => {
+    // Crossway text API often leaves 4 spaces on [37] after the v36 citation.
+    const sticky = `[1] There is therefore now no condemnation for those who are in Christ Jesus.
+
+[31] What then shall we say to these things? If God is for us, who can be against us?
+[36] As it is written,
+    "For your sake we are being killed all the day long;
+        we are regarded as sheep to be slaughtered."
+    [37] No, in all these things we are more than conquerors through him who loved us.`;
+    const raw = linesForBiblical(sticky);
+    expect(raw.find((l) => l.text.includes("[37]"))?.indent).toBe(1);
+    expect(mostlyPoetryLines(raw)).toBe(false);
+    const flushed = flushProseVerseStarts(raw);
+    expect(flushed.find((l) => l.text.includes("[37]"))?.indent).toBe(0);
+    expect(flushed.find((l) => l.text.includes("For your sake"))?.indent).toBe(
+      1,
+    );
+
+    const md = formatPassageForMarkdown(sticky, 8);
+    expect(md).toMatch(/^ {2}"For your sake/m);
+    expect(md).toMatch(/^<sup>37<\/sup> /m);
+    expect(md).not.toMatch(/^ {2}<sup>37<\/sup>/m);
   });
 
   it("verse-per-line forces one verse start per line", () => {

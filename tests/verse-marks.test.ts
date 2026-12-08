@@ -81,6 +81,24 @@ describe("PDF wrap keeps verse runs", () => {
     void DEFAULT_SLIDE_STYLE;
   });
 
+  it("prose PDF flushes verse starts after a poetry/quote block (Romans 8:37)", () => {
+    const font = {
+      widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
+    };
+    const passage = `[36] As it is written,
+    "For your sake we are being killed all the day long;
+        we are regarded as sheep to be slaughtered."
+    [37] No, in all these things we are more than conquerors through him who loved us. [38] For I am sure.`;
+    const lines = wrapPassageForPdf(passage, "biblical", font, 14, 400);
+    const quote = lines.find((l) => /For your sake/.test(l.text));
+    const v37 = lines.find((l) =>
+      l.runs.some((r) => r.kind === "verse" && r.n === 37),
+    );
+    expect(quote?.indentPx).toBeGreaterThan(0);
+    expect(v37?.indentPx).toBe(0);
+    expect(lines.every((l) => (l.gutterPx ?? 0) === 0)).toBe(true);
+  });
+
   it("poetry hanging gutter peels leading verse and keeps mid-line inline", () => {
     const font = {
       widthOfTextAtSize: (t: string, s: number) => t.length * 0.5 * s,
