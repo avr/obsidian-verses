@@ -189,7 +189,12 @@ export async function insertScriptureBatch(
     settings.pdfFolder,
     settings.pdfSubfolder,
   );
-  const slideStylePartial = options.slideStyle;
+  // Resolve full style once so Settings font/layout/colors inherit on multi-ref
+  // (dialog may only override columns).
+  const slideStyle = normalizeSlideStyle({
+    ...settings.slideStyle,
+    ...(options.slideStyle ?? {}),
+  });
   const regeneratePdf = options.regeneratePdf === true;
   const stemOpts = {
     settingsPrefix: settings.pdfNamePrefix,
@@ -200,7 +205,7 @@ export async function insertScriptureBatch(
     return [
       await insertTogether(app, settings, memory, listed.refs, {
         regeneratePdf,
-        slideStyle: slideStylePartial,
+        slideStyle,
         pdfFolder,
         stemOpts,
       }),
@@ -213,7 +218,7 @@ export async function insertScriptureBatch(
     results.push(
       await insertScripturePassage(app, settings, memory, ref, {
         regeneratePdf,
-        slideStyle: slideStylePartial,
+        slideStyle,
         pdfFolder,
         skipOpen: listed.refs.length > 1,
         skipNotice: listed.refs.length > 1,
@@ -368,16 +373,14 @@ async function insertTogether(
   refs: string[],
   opts: {
     regeneratePdf: boolean;
-    slideStyle?: Partial<SlideStyle>;
+    /** Already merged settings + dialog override. */
+    slideStyle: SlideStyle;
     pdfFolder: string;
     stemOpts: { settingsPrefix: string; day: number | null };
   },
 ): Promise<InsertResult> {
   const started = performance.now();
-  const slideStyle = normalizeSlideStyle({
-    ...settings.slideStyle,
-    ...(opts.slideStyle ?? {}),
-  });
+  const slideStyle = normalizeSlideStyle(opts.slideStyle);
   const prepared: PreparedSlide[] = [];
   const partBytes: Uint8Array[] = [];
   let totalPages = 0;

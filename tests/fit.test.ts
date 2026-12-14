@@ -13,6 +13,7 @@ import {
   MAX_CPL,
   MIN_CPL,
   TARGET_CPL,
+  normalizeSlideStyle,
 } from "../src/pdf/style";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../src/settings";
 
@@ -222,6 +223,30 @@ describe("slide style defaults", () => {
       slideStyle: { columns: 2 },
     });
     expect(two.slideStyle.columns).toBe(2);
+  });
+
+  it("keeps Settings font/layout when dialog only overrides columns (multi-ref)", () => {
+    const settings = normalizeSettings({
+      slideStyle: {
+        fontFamily: "sans",
+        bodyLayout: "verse-per-line",
+        titleAllCaps: false,
+        backgroundColor: "#112233",
+        textColor: "#abcdef",
+        columns: 1,
+      },
+    });
+    // Same merge insertScriptureBatch uses before Separate / Together.
+    const merged = normalizeSlideStyle({
+      ...settings.slideStyle,
+      columns: 2,
+    });
+    expect(merged.fontFamily).toBe("sans");
+    expect(merged.bodyLayout).toBe("verse-per-line");
+    expect(merged.titleAllCaps).toBe(false);
+    expect(merged.backgroundColor).toBe("#112233");
+    expect(merged.textColor).toBe("#abcdef");
+    expect(merged.columns).toBe(2);
   });
 });
 
