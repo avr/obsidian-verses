@@ -37,6 +37,27 @@ describe("parseReferenceList", () => {
     expect(r.refs).toHaveLength(3);
   });
 
+  it("expands chapter ranges and keeps verse cites", () => {
+    const r = parseReferenceList(
+      "Genesis 1-2, Psalm 1, Matthew 1:1-17, Acts 1:1-11",
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.refs).toEqual([
+      "Genesis 1",
+      "Genesis 2",
+      "Psalm 1",
+      "Matthew 1:1-17",
+      "Acts 1:1-11",
+    ]);
+  });
+
+  it("does not misparse Genesis 1-2 as Genesis 1:2", () => {
+    const r = parseReferenceList("Genesis 1-2");
+    expect(r.errors).toEqual([]);
+    expect(r.refs).toEqual(["Genesis 1", "Genesis 2"]);
+    expect(r.refs).not.toContain("Genesis 1:2");
+  });
+
   it("reports bad pieces and keeps good ones", () => {
     const r = parseReferenceList("John 3:16, not a ref, gal 2 20");
     expect(r.refs).toEqual(["John 3:16", "gal 2 20"]);

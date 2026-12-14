@@ -59,12 +59,12 @@ export class ReferenceModal extends Modal {
     new Setting(contentEl)
       .setName("Reference")
       .setDesc(
-        "One ref, or a list: Genesis 1:1-5; Romans 8:1-4, Psalm 23. Spaces OK — romans 8 1 4.",
+        "One ref, or a list: Genesis 1-2, Psalm 1, Matthew 1:1-17. Chapter ranges (1-2) expand per chapter. Spaces OK — romans 8 1 4.",
       )
       .addText((text) => {
         this.inputEl = text.inputEl;
         text
-          .setPlaceholder("romans 8 1 4; psalm 23")
+          .setPlaceholder("Genesis 1-2, Psalm 1, Matthew 1:1-17")
           .setValue(this.value)
           .onChange((v) => {
             this.value = v;

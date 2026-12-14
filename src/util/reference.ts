@@ -17,51 +17,135 @@ export interface ParsedReference {
   wholeChapter: boolean;
 }
 
+/** Book + inclusive chapter span from `Genesis 1-2` (hyphen, no colon). */
+export interface ChapterRange {
+  raw: string;
+  book: string;
+  chapterStart: number;
+  chapterEnd: number;
+}
+
 /** Short help for settings / modal (iPad-friendly formats). */
 export const REFERENCE_INPUT_HELP =
-  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23. Lists: Genesis 1:1-5; Romans 8:1-4, Psalm 23 (comma or semicolon). Spaces OK instead of : and - (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23 · Genesis 1-2 (chapter range). Lists: Genesis 1-2, Psalm 1, Matthew 1:1-17 (comma or semicolon). Spaces OK instead of : and - for verses (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+
+/** Max chapters expanded from one `Book N-M` token (Navigators days are small). */
+export const MAX_CHAPTER_RANGE = 50;
+
+const BOOK_AND_TAIL =
+  /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d[\d\s.:\-–—]*)$/i;
 
 /**
- * Parse a user reference into book / chapter / optional verse range.
- * Colons and hyphens are optional: `romans 8 1 4` ≡ `Romans 8:1-4`.
- * Multi-chapter spans are rejected (fetch one chapter at a time).
+ * True when the numeric tail is a chapter span (`1-2`), not a verse cite.
+ * Colon / period → verse. Hyphen/dash with no colon → chapter range.
+ * Space-only (`1 2`) stays a verse cite for iPad (`gal 2 20`).
  */
-export function parseReference(input: string): ParsedReference | null {
+export function isChapterRangeTail(tail: string): boolean {
+  const t = tail.trim();
+  if (!t || /[:.]/.test(t)) return false;
+  return /^\d+\s*[-–—]\s*\d+\s*$/.test(t);
+}
+
+/**
+ * Parse `Genesis 1-2` / `1 John 1–3` as an inclusive chapter span.
+ * Returns null for verse citations and whole single chapters.
+ */
+export function parseChapterRange(input: string): ChapterRange | null {
   const raw = input.trim().replace(/\s+/g, " ");
   if (!raw) return null;
 
-  // Book (optional leading digit + words) then a numeric citation tail.
-  const m = raw.match(
-    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d[\d\s.:\-–—]*)$/i,
-  );
+  const m = raw.match(BOOK_AND_TAIL);
   if (!m) return null;
 
   const book = resolveBookName(m[1] ?? "");
   if (!book) return null;
 
-  const nums = (m[2] ?? "")
-    .replace(/[.:]/g, " ")
-    .replace(/[-–—]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .map((t) => Number(t))
-    .filter((n) => Number.isFinite(n));
+  const tail = (m[2] ?? "").trim();
+  if (!isChapterRangeTail(tail)) return null;
 
-  if (nums.length < 1 || nums.length > 3) return null;
+  const parts = tail.split(/[-–—]/).map((s) => s.trim());
+  if (parts.length !== 2) return null;
+  const chapterStart = Number(parts[0]);
+  const chapterEnd = Number(parts[1]);
+  if (
+    !Number.isFinite(chapterStart) ||
+    !Number.isFinite(chapterEnd) ||
+    chapterStart < 1 ||
+    chapterEnd < chapterStart
+  ) {
+    return null;
+  }
 
-  const chapter = nums[0]!;
-  if (!Number.isFinite(chapter) || chapter < 1) return null;
+  return { raw, book, chapterStart, chapterEnd };
+}
 
+/** Expand a chapter range into whole-chapter reference strings. */
+export function expandChapterRange(range: ChapterRange): string[] {
+  const refs: string[] = [];
+  for (let c = range.chapterStart; c <= range.chapterEnd; c++) {
+    refs.push(`${range.book} ${c}`);
+  }
+  return refs;
+}
+
+/**
+ * Parse a user reference into book / chapter / optional verse range.
+ * Colons and hyphens are optional for verses: `romans 8 1 4` ≡ `Romans 8:1-4`.
+ * Hyphen chapter spans (`Genesis 1-2`) are not verse cites — use parseChapterRange.
+ * Single-chapter fetch only (multi-chapter spans expand at the list layer).
+ */
+export function parseReference(input: string): ParsedReference | null {
+  const raw = input.trim().replace(/\s+/g, " ");
+  if (!raw) return null;
+
+  const m = raw.match(BOOK_AND_TAIL);
+  if (!m) return null;
+
+  const book = resolveBookName(m[1] ?? "");
+  if (!book) return null;
+
+  const tail = (m[2] ?? "").trim();
+
+  // Do not treat `1-2` as chapter 1 verse 2 — that is a chapter range.
+  if (isChapterRangeTail(tail)) return null;
+
+  let chapter: number;
   let verseStart: number | undefined;
   let verseEnd: number | undefined;
-  if (nums.length >= 2) {
-    verseStart = nums[1];
-    if (!Number.isFinite(verseStart) || verseStart! < 1) return null;
-    verseEnd = nums.length === 3 ? nums[2] : verseStart;
+
+  if (/[:.]/.test(tail)) {
+    // Explicit verse citation: `8:1-4`, `3:16`, `1.2-3`
+    const verseMatch = tail.match(
+      /^(\d+)\s*[:.]\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*$/,
+    );
+    if (!verseMatch) return null;
+    chapter = Number(verseMatch[1]);
+    verseStart = Number(verseMatch[2]);
+    verseEnd = verseMatch[3] !== undefined ? Number(verseMatch[3]) : verseStart;
+  } else {
+    // Whole chapter, or iPad spaces: `23` | `8 1` | `8 1 4` | `8 1-4`
+    const nums = tail
+      .replace(/[-–—]/g, " ")
+      .trim()
+      .split(/\s+/)
+      .map((t) => Number(t))
+      .filter((n) => Number.isFinite(n));
+
+    if (nums.length < 1 || nums.length > 3) return null;
+    chapter = nums[0]!;
+    if (nums.length >= 2) {
+      verseStart = nums[1];
+      verseEnd = nums.length === 3 ? nums[2] : verseStart;
+    }
+  }
+
+  if (!Number.isFinite(chapter) || chapter < 1) return null;
+  if (verseStart !== undefined) {
+    if (!Number.isFinite(verseStart) || verseStart < 1) return null;
     if (
       verseEnd === undefined ||
       !Number.isFinite(verseEnd) ||
-      verseEnd < verseStart!
+      verseEnd < verseStart
     ) {
       return null;
     }

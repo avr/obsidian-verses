@@ -1,4 +1,9 @@
-import { parseReference } from "./reference";
+import {
+  expandChapterRange,
+  MAX_CHAPTER_RANGE,
+  parseChapterRange,
+  parseReference,
+} from "./reference";
 import { slugifyReference } from "./slug";
 
 export type BatchSlideMode = "separate" | "together";
@@ -12,15 +17,43 @@ export function splitReferenceList(input: string): string[] {
 }
 
 export interface ParsedReferenceList {
-  /** Trimmed reference strings that parse. */
+  /** Trimmed reference strings that parse (chapter ranges already expanded). */
   refs: string[];
   /** Human messages for pieces that did not parse. */
   errors: string[];
 }
 
 /**
+ * One list token → one or more insert refs.
+ * `Genesis 1-2` expands to `Genesis 1`, `Genesis 2`; verse cites stay one ref.
+ */
+export function expandReferencePart(part: string): {
+  refs: string[];
+  error?: string;
+} {
+  const trimmed = part.trim();
+  if (!trimmed) return { refs: [], error: "Empty reference." };
+
+  const range = parseChapterRange(trimmed);
+  if (range) {
+    const span = range.chapterEnd - range.chapterStart + 1;
+    if (span > MAX_CHAPTER_RANGE) {
+      return {
+        refs: [],
+        error: `Chapter range “${trimmed}” is too long (max ${MAX_CHAPTER_RANGE}).`,
+      };
+    }
+    return { refs: expandChapterRange(range) };
+  }
+
+  if (parseReference(trimmed)) return { refs: [trimmed] };
+  return { refs: [], error: `Could not parse “${trimmed}”.` };
+}
+
+/**
  * Split and validate a comma/semicolon-separated reference list.
- * Single refs (no separators) still go through parseReference.
+ * Chapter ranges (`Genesis 1-2`) expand to one whole-chapter ref per chapter.
+ * Single refs (no separators) still go through the same path.
  */
 export function parseReferenceList(input: string): ParsedReferenceList {
   const parts = splitReferenceList(input);
@@ -30,8 +63,9 @@ export function parseReferenceList(input: string): ParsedReferenceList {
   const refs: string[] = [];
   const errors: string[] = [];
   for (const part of parts) {
-    if (parseReference(part)) refs.push(part);
-    else errors.push(`Could not parse “${part}”.`);
+    const expanded = expandReferencePart(part);
+    if (expanded.error) errors.push(expanded.error);
+    else refs.push(...expanded.refs);
   }
   return { refs, errors };
 }

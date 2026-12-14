@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   chapterFilePath,
+  expandChapterRange,
   extractVerseRange,
+  isChapterRangeTail,
+  parseChapterRange,
   parseReference,
   slideTitle,
 } from "../src/util/reference";
@@ -27,6 +30,18 @@ describe("parseReference", () => {
       verseStart: 1,
       verseEnd: 3,
     });
+    expect(parseReference("Matthew 1:1-17")).toMatchObject({
+      book: "Matthew",
+      chapter: 1,
+      verseStart: 1,
+      verseEnd: 17,
+    });
+    expect(parseReference("Acts 1:1-11")).toMatchObject({
+      book: "Acts",
+      chapter: 1,
+      verseStart: 1,
+      verseEnd: 11,
+    });
   });
 
   it("parses whole chapters", () => {
@@ -36,6 +51,18 @@ describe("parseReference", () => {
       wholeChapter: true,
       chapterTitle: "Psalm 23",
     });
+    expect(parseReference("Psalm 1")).toMatchObject({
+      book: "Psalm",
+      chapter: 1,
+      wholeChapter: true,
+    });
+  });
+
+  it("does not treat chapter ranges as verse cites", () => {
+    // Regression: Genesis 1-2 must not become Genesis 1:2
+    expect(parseReference("Genesis 1-2")).toBeNull();
+    expect(parseReference("Genesis 1–2")).toBeNull();
+    expect(parseReference("1 John 1-2")).toBeNull();
   });
 
   it("accepts iPad-friendly spaces instead of : and -", () => {
@@ -68,6 +95,34 @@ describe("parseReference", () => {
   it("rejects empty / garbage", () => {
     expect(parseReference("")).toBeNull();
     expect(parseReference("not a ref")).toBeNull();
+  });
+});
+
+describe("chapter ranges", () => {
+  it("detects hyphen tails without colon as chapter spans", () => {
+    expect(isChapterRangeTail("1-2")).toBe(true);
+    expect(isChapterRangeTail("1–3")).toBe(true);
+    expect(isChapterRangeTail("1:2")).toBe(false);
+    expect(isChapterRangeTail("1:1-17")).toBe(false);
+    expect(isChapterRangeTail("1 2")).toBe(false);
+    expect(isChapterRangeTail("23")).toBe(false);
+  });
+
+  it("parses and expands Genesis 1-2", () => {
+    const range = parseChapterRange("Genesis 1-2");
+    expect(range).toMatchObject({
+      book: "Genesis",
+      chapterStart: 1,
+      chapterEnd: 2,
+    });
+    expect(expandChapterRange(range!)).toEqual(["Genesis 1", "Genesis 2"]);
+  });
+
+  it("keeps verse cites out of parseChapterRange", () => {
+    expect(parseChapterRange("Genesis 1:2")).toBeNull();
+    expect(parseChapterRange("Matthew 1:1-17")).toBeNull();
+    expect(parseChapterRange("Psalm 1")).toBeNull();
+    expect(parseChapterRange("gal 2 20")).toBeNull();
   });
 });
 
