@@ -3,6 +3,10 @@ import {
   normalizeSlideStyle,
   type SlideStyle,
 } from "./pdf/style";
+import {
+  normalizeBatchSlideMode,
+  type BatchSlideMode,
+} from "./util/multi-ref";
 
 export const DEFAULT_SECRET_ID = "esv-api-key";
 
@@ -17,8 +21,23 @@ export interface ScriptureInsertSettings {
    * Stored in this plugin’s data.json on the device; clear when Keychain works.
    */
   esvApiKeyLocal: string;
-  /** Vault folder for one-page PDFs (no leading/trailing slash). */
+  /** Vault folder for citation PDFs (no leading/trailing slash). */
   pdfFolder: string;
+  /**
+   * Optional subfolder under `pdfFolder` (e.g. `Navigators` →
+   * `Attachments/VerseSlides/Navigators/`). Empty = write in pdfFolder.
+   */
+  pdfSubfolder: string;
+  /**
+   * Optional filename prefix (e.g. `Navigators`). Dialog Day uses
+   * `{prefix or Navigators}_Day-N_…`. Empty = citation slug only.
+   */
+  pdfNamePrefix: string;
+  /**
+   * Default multi-ref Insert mode: one PDF per ref, or one combined PDF.
+   * Dialog can override per insert.
+   */
+  batchSlideMode: BatchSlideMode;
   /**
    * Root for Local Bible Ref chapter Markdown:
    * `{folder}/{Book}/{Book} {chapter}.md` (default `Bibles/ESV`).
@@ -48,6 +67,9 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   esvSecretName: DEFAULT_SECRET_ID,
   esvApiKeyLocal: "",
   pdfFolder: "Attachments/VerseSlides",
+  pdfSubfolder: "",
+  pdfNamePrefix: "",
+  batchSlideMode: "separate",
   verseNotesFolder: "Bibles/ESV",
   writeVerseNotes: true,
   fetchFullChapter: true,
@@ -67,6 +89,17 @@ export function normalizeSettings(
   if (typeof merged.poetryFidelity !== "boolean") {
     merged.poetryFidelity = false;
   }
+  if (typeof merged.pdfSubfolder !== "string") {
+    merged.pdfSubfolder = "";
+  } else {
+    merged.pdfSubfolder = merged.pdfSubfolder.replace(/^\/+|\/+$/g, "");
+  }
+  if (typeof merged.pdfNamePrefix !== "string") {
+    merged.pdfNamePrefix = "";
+  } else {
+    merged.pdfNamePrefix = merged.pdfNamePrefix.trim();
+  }
+  merged.batchSlideMode = normalizeBatchSlideMode(merged.batchSlideMode);
   merged.slideStyle = normalizeSlideStyle(
     (partial?.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
   );

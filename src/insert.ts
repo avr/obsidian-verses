@@ -1,4 +1,5 @@
 import { Notice, normalizePath, TFile, type App } from "obsidian";
+import { PDFDocument } from "pdf-lib";
 import type { PassageMemoryCache } from "./cache/memory";
 import {
   readChapterPassage,
@@ -12,15 +13,23 @@ import {
 } from "./pdf/style";
 import { getEsvApiKey } from "./secrets";
 import type { ScriptureInsertSettings } from "./settings";
+import { stripFootnotesForPdf } from "./esv/footnotes";
+import { extractShapedVerseRange } from "./esv/poetry-html";
+import {
+  parseReferenceList,
+  resolvePdfFolder,
+  separatePdfStem,
+  togetherPdfStem,
+  type BatchSlideMode,
+} from "./util/multi-ref";
 import {
   extractVerseRange,
   parseReference,
   slideTitle,
   withCanonicalBook,
+  type ParsedReference,
 } from "./util/reference";
-import { nextCitationPdfStem, slugifyReference } from "./util/slug";
-import { stripFootnotesForPdf } from "./esv/footnotes";
-import { extractShapedVerseRange } from "./esv/poetry-html";
+import { nextCitationPdfStem } from "./util/slug";
 import { stripMarkdownArtifacts } from "./util/strip-md";
 
 export interface InsertResult {
@@ -48,6 +57,26 @@ export interface InsertOptions {
   regeneratePdf?: boolean;
   /** Per-insert slide overrides (e.g. dialog Columns). Merged over settings. */
   slideStyle?: Partial<SlideStyle>;
+  /** Override PDF folder (already includes optional subfolder). */
+  pdfFolder?: string;
+  /**
+   * Stem builder after ESV canonical title is known.
+   * Default: citation slug only (settings prefix/day applied by batch helpers).
+   */
+  stemFromTitle?: (canonicalTitle: string) => string;
+  /** Skip opening the PDF (batch opens once at the end). */
+  skipOpen?: boolean;
+  /** Skip the per-ref Notice (batch shows a summary). */
+  skipNotice?: boolean;
+}
+
+export interface BatchInsertOptions {
+  regeneratePdf?: boolean;
+  slideStyle?: Partial<SlideStyle>;
+  /** separate = one PDF per ref; together = one multi-page PDF. */
+  mode?: BatchSlideMode;
+  /** Navigators day number → Navigators_Day-N_… naming. */
+  day?: number | null;
 }
 
 /** Last successful PDF path (for FineNotes handoff helpers). */
@@ -65,6 +94,166 @@ export async function insertScripturePassage(
   options: InsertOptions = {},
 ): Promise<InsertResult> {
   const started = performance.now();
+  const prepared = await prepareSlide(app, settings, memory, reference);
+  const slideStyle = normalizeSlideStyle({
+    ...settings.slideStyle,
+    ...(options.slideStyle ?? {}),
+  });
+  const pdfFolder =
+    options.pdfFolder ??
+    resolvePdfFolder(settings.pdfFolder, settings.pdfSubfolder);
+  const baseStem = options.stemFromTitle
+    ? options.stemFromTitle(prepared.title)
+    : separatePdfStem({
+        title: prepared.title,
+        settingsPrefix: settings.pdfNamePrefix,
+        day: null,
+      });
+
+  const detailed = await buildVerseSlidePdfDetailed({
+    canonical: prepared.slide.canonical,
+    passage: prepared.slide.passage,
+    style: slideStyle,
+    shapedLines: prepared.slide.shapedLines,
+  });
+  const regeneratePdf = options.regeneratePdf === true;
+  const pdf = await writePdfFile(app, pdfFolder, baseStem, detailed.bytes, {
+    overwrite: regeneratePdf,
+    pageCount: detailed.pageCount,
+    bodySize: detailed.bodySize,
+  });
+  lastPdfPath = pdf.path;
+
+  let notePath: string | undefined;
+  if (settings.writeVerseNotes) {
+    notePath = await writeChapterNote(
+      app,
+      settings,
+      prepared,
+      options.skipNotice === true,
+    );
+  }
+
+  if (settings.openPdfAfterWrite && !options.skipOpen) {
+    await openPdf(app, pdf.path);
+  }
+
+  const ms = Math.round(performance.now() - started);
+  if (!options.skipNotice) {
+    noticeOne(prepared.title, pdf, ms, prepared, regeneratePdf);
+  }
+
+  return {
+    pdfPath: pdf.path,
+    notePath,
+    fromMemory: prepared.fromMemory,
+    fromVaultPdf: false,
+    fromChapterFile: prepared.fromChapterFile,
+    ms,
+    canonical: prepared.title,
+    pdfPageCount: pdf.pageCount,
+    pdfPreserved: false,
+    pdfVersioned: pdf.versioned,
+  };
+}
+
+/**
+ * Insert one or more references (comma/semicolon list).
+ * Separate → one PDF per ref (OT long ranges may still multi-page).
+ * Together → one PDF with each ref’s pages appended.
+ */
+export async function insertScriptureBatch(
+  app: App,
+  settings: ScriptureInsertSettings,
+  memory: PassageMemoryCache,
+  referenceList: string,
+  options: BatchInsertOptions = {},
+): Promise<InsertResult[]> {
+  const listed = parseReferenceList(referenceList);
+  if (listed.refs.length === 0) {
+    throw new Error(
+      listed.errors[0] ??
+        "Could not parse references. Try John 3:16, Romans 8:1-4; Psalm 23.",
+    );
+  }
+  if (listed.errors.length) {
+    throw new Error(
+      `${listed.errors[0]} Fix the list (comma or semicolon between refs).`,
+    );
+  }
+
+  const mode: BatchSlideMode =
+    options.mode ?? settings.batchSlideMode ?? "separate";
+  const day = options.day ?? null;
+  const pdfFolder = resolvePdfFolder(
+    settings.pdfFolder,
+    settings.pdfSubfolder,
+  );
+  const slideStylePartial = options.slideStyle;
+  const regeneratePdf = options.regeneratePdf === true;
+  const stemOpts = {
+    settingsPrefix: settings.pdfNamePrefix,
+    day,
+  };
+
+  if (mode === "together" && listed.refs.length >= 1) {
+    return [
+      await insertTogether(app, settings, memory, listed.refs, {
+        regeneratePdf,
+        slideStyle: slideStylePartial,
+        pdfFolder,
+        stemOpts,
+      }),
+    ];
+  }
+
+  const started = performance.now();
+  const results: InsertResult[] = [];
+  for (const ref of listed.refs) {
+    results.push(
+      await insertScripturePassage(app, settings, memory, ref, {
+        regeneratePdf,
+        slideStyle: slideStylePartial,
+        pdfFolder,
+        skipOpen: listed.refs.length > 1,
+        skipNotice: listed.refs.length > 1,
+        stemFromTitle: (title) => separatePdfStem({ title, ...stemOpts }),
+      }),
+    );
+  }
+
+  if (listed.refs.length > 1) {
+    const ms = Math.round(performance.now() - started);
+    const last = results[results.length - 1]!;
+    if (settings.openPdfAfterWrite) {
+      await openPdf(app, last.pdfPath);
+    }
+    lastPdfPath = last.pdfPath;
+    new Notice(
+      `${results.length} slides → ${pdfFolder} (${ms}ms). Last: ${last.pdfPath}. FineNotes: Insert PDF / drop.`,
+    );
+  }
+
+  return results;
+}
+
+interface PreparedSlide {
+  query: string;
+  title: string;
+  slide: EsvPassage;
+  parsed: ParsedReference;
+  chapter: EsvPassage;
+  fromMemory: boolean;
+  fromChapterFile: boolean;
+  wantFidelity: boolean;
+}
+
+async function prepareSlide(
+  app: App,
+  settings: ScriptureInsertSettings,
+  memory: PassageMemoryCache,
+  reference: string,
+): Promise<PreparedSlide> {
   const query = reference.trim();
   if (!query) throw new Error("Reference is empty.");
 
@@ -79,7 +268,6 @@ export async function insertScripturePassage(
   let fromChapterFile = false;
   const wantFidelity = settings.poetryFidelity === true;
 
-  // Resolve chapter text: memory → chapter Markdown → ESV API (API only if miss).
   let chapter: EsvPassage | undefined =
     memory.get(parsedIn.chapterQuery) ?? memory.get(query);
 
@@ -108,7 +296,6 @@ export async function insertScripturePassage(
     }
   }
 
-  // Poetry fidelity needs HTML-shaped lines; refetch if cache/memory lacks them.
   if (wantFidelity && chapter && !chapter.shapedLines?.length) {
     chapter = undefined;
     fromMemory = false;
@@ -138,11 +325,8 @@ export async function insertScripturePassage(
     memory.put({ ...chapter, query });
   }
 
-  // Book folder + PDF titles come from ESV canonical, never typed shorthand.
   const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
-
-  // Never let chapter-note headings / MD chrome / footnote marks into the PDF body.
   const slidePassage = extractVerseRange(
     stripFootnotesForPdf(stripMarkdownArtifacts(chapter.passage)),
     parsed.verseStart,
@@ -165,39 +349,73 @@ export async function insertScripturePassage(
     fetchedAt: chapter.fetchedAt,
   };
 
-  const regeneratePdf = options.regeneratePdf === true;
+  return {
+    query,
+    title,
+    slide,
+    parsed,
+    chapter,
+    fromMemory,
+    fromChapterFile,
+    wantFidelity,
+  };
+}
+
+async function insertTogether(
+  app: App,
+  settings: ScriptureInsertSettings,
+  memory: PassageMemoryCache,
+  refs: string[],
+  opts: {
+    regeneratePdf: boolean;
+    slideStyle?: Partial<SlideStyle>;
+    pdfFolder: string;
+    stemOpts: { settingsPrefix: string; day: number | null };
+  },
+): Promise<InsertResult> {
+  const started = performance.now();
   const slideStyle = normalizeSlideStyle({
     ...settings.slideStyle,
-    ...(options.slideStyle ?? {}),
+    ...(opts.slideStyle ?? {}),
   });
-  const pdf = await writePdf(app, settings, slide, {
-    overwrite: regeneratePdf,
-    slideStyle,
+  const prepared: PreparedSlide[] = [];
+  const partBytes: Uint8Array[] = [];
+  let totalPages = 0;
+  let lastBodySize = 0;
+
+  for (const ref of refs) {
+    const p = await prepareSlide(app, settings, memory, ref);
+    prepared.push(p);
+    const detailed = await buildVerseSlidePdfDetailed({
+      canonical: p.slide.canonical,
+      passage: p.slide.passage,
+      style: slideStyle,
+      shapedLines: p.slide.shapedLines,
+    });
+    partBytes.push(detailed.bytes);
+    totalPages += detailed.pageCount;
+    lastBodySize = detailed.bodySize;
+  }
+
+  const titles = prepared.map((p) => p.title);
+  const baseStem = togetherPdfStem({
+    titles,
+    settingsPrefix: opts.stemOpts.settingsPrefix,
+    day: opts.stemOpts.day,
+  });
+  const merged = await mergePdfBytes(partBytes);
+  const pdf = await writePdfFile(app, opts.pdfFolder, baseStem, merged, {
+    overwrite: opts.regeneratePdf,
+    pageCount: totalPages,
+    bodySize: lastBodySize,
   });
   lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
-    const note = await writeCappedChapterNote(
-      app,
-      settings.verseNotesFolder,
-      parsed,
-      {
-        ...chapter,
-        query: parsed.chapterQuery,
-        canonical: `${parsed.book} ${parsed.chapter}`,
-        shapedLines: wantFidelity ? chapter.shapedLines : undefined,
-      },
-    );
-    if (note.skipped) {
-      new Notice(`PDF saved; chapter note skipped: ${note.skipped}`);
-    } else {
-      notePath = note.path;
-      if (note.evicted.length) {
-        new Notice(
-          `Evicted ${note.evicted.length} old chapter file(s) to stay under ESV cache caps.`,
-        );
-      }
+    for (const p of prepared) {
+      const path = await writeChapterNote(app, settings, p, true);
+      if (path) notePath = path;
     }
   }
 
@@ -206,9 +424,86 @@ export async function insertScripturePassage(
   }
 
   const ms = Math.round(performance.now() - started);
-  const src = fromMemory
+  const label =
+    opts.stemOpts.day != null && opts.stemOpts.day >= 1
+      ? `Day ${Math.floor(opts.stemOpts.day)} (${titles.join("; ")})`
+      : titles.join("; ");
+  const verb =
+    opts.regeneratePdf && pdf.overwrote ? "regenerated" : "wrote";
+  const versionNote = pdf.versioned
+    ? " New version (prior PDF untouched)."
+    : "";
+  new Notice(
+    `${label} → ${pdf.path} ${verb} (${ms}ms, ${totalPages} page(s)).${versionNote} FineNotes: Insert PDF / drop.`,
+  );
+
+  return {
+    pdfPath: pdf.path,
+    notePath,
+    fromMemory: prepared.every((p) => p.fromMemory),
+    fromVaultPdf: false,
+    fromChapterFile: prepared.some((p) => p.fromChapterFile),
+    ms,
+    canonical: titles.join("; "),
+    pdfPageCount: totalPages,
+    pdfPreserved: false,
+    pdfVersioned: pdf.versioned,
+  };
+}
+
+async function mergePdfBytes(parts: Uint8Array[]): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  for (const bytes of parts) {
+    const src = await PDFDocument.load(bytes);
+    const copied = await out.copyPages(src, src.getPageIndices());
+    for (const page of copied) out.addPage(page);
+  }
+  return out.save();
+}
+
+async function writeChapterNote(
+  app: App,
+  settings: ScriptureInsertSettings,
+  prepared: PreparedSlide,
+  quiet: boolean,
+): Promise<string | undefined> {
+  const note = await writeCappedChapterNote(
+    app,
+    settings.verseNotesFolder,
+    prepared.parsed,
+    {
+      ...prepared.chapter,
+      query: prepared.parsed.chapterQuery,
+      canonical: `${prepared.parsed.book} ${prepared.parsed.chapter}`,
+      shapedLines: prepared.wantFidelity
+        ? prepared.chapter.shapedLines
+        : undefined,
+    },
+  );
+  if (note.skipped) {
+    if (!quiet) {
+      new Notice(`PDF saved; chapter note skipped: ${note.skipped}`);
+    }
+    return undefined;
+  }
+  if (note.evicted.length && !quiet) {
+    new Notice(
+      `Evicted ${note.evicted.length} old chapter file(s) to stay under ESV cache caps.`,
+    );
+  }
+  return note.path;
+}
+
+function noticeOne(
+  title: string,
+  pdf: { path: string; pageCount: number; bodySize: number; overwrote: boolean; versioned: boolean },
+  ms: number,
+  prepared: PreparedSlide,
+  regeneratePdf: boolean,
+): void {
+  const src = prepared.fromMemory
     ? "memory"
-    : fromChapterFile
+    : prepared.fromChapterFile
       ? "chapter-cache"
       : "ESV";
   const pageNote =
@@ -222,26 +517,18 @@ export async function insertScripturePassage(
   new Notice(
     `${title} → ${pdf.path} ${verb} (${ms}ms, ${src}, ${pdf.bodySize}pt).${pageNote}${versionNote} FineNotes: Insert PDF / drop.`,
   );
-
-  return {
-    pdfPath: pdf.path,
-    notePath,
-    fromMemory,
-    fromVaultPdf: false,
-    fromChapterFile,
-    ms,
-    canonical: title,
-    pdfPageCount: pdf.pageCount,
-    pdfPreserved: false,
-    pdfVersioned: pdf.versioned,
-  };
 }
 
-async function writePdf(
+async function writePdfFile(
   app: App,
-  settings: ScriptureInsertSettings,
-  passage: EsvPassage,
-  opts: { overwrite: boolean; slideStyle: SlideStyle },
+  folder: string,
+  baseStem: string,
+  bytes: Uint8Array,
+  meta: {
+    overwrite: boolean;
+    pageCount: number;
+    bodySize: number;
+  },
 ): Promise<{
   path: string;
   pageCount: number;
@@ -249,40 +536,33 @@ async function writePdf(
   overwrote: boolean;
   versioned: boolean;
 }> {
-  const dir = normalizePath(settings.pdfFolder);
+  const dir = normalizePath(folder);
   await ensureFolder(app, dir);
-  const baseStem = slugifyReference(passage.canonical);
-  const originalPath = normalizePath(`${dir}/${baseStem}.pdf`);
+  const stem = baseStem.trim() || "verse";
+  const originalPath = normalizePath(`${dir}/${stem}.pdf`);
 
   let path = originalPath;
   let versioned = false;
-  if (opts.overwrite) {
-    // Regenerate: always the unsuffixed original.
+  if (meta.overwrite) {
     path = originalPath;
   } else {
-    const stem = nextCitationPdfStem(baseStem, (candidate) => {
+    const free = nextCitationPdfStem(stem, (candidate) => {
       const p = normalizePath(`${dir}/${candidate}.pdf`);
       return app.vault.getAbstractFileByPath(p) instanceof TFile;
     });
-    path = normalizePath(`${dir}/${stem}.pdf`);
-    versioned = stem !== baseStem;
+    path = normalizePath(`${dir}/${free}.pdf`);
+    versioned = free !== stem;
   }
 
   const existing = app.vault.getAbstractFileByPath(path);
-  const detailed = await buildVerseSlidePdfDetailed({
-    canonical: passage.canonical,
-    passage: passage.passage,
-    style: opts.slideStyle,
-    shapedLines: passage.shapedLines,
-  });
-  const copy = new Uint8Array(detailed.bytes.byteLength);
-  copy.set(detailed.bytes);
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
   if (existing instanceof TFile) {
     await app.vault.modifyBinary(existing, copy.buffer);
     return {
       path,
-      pageCount: detailed.pageCount,
-      bodySize: detailed.bodySize,
+      pageCount: meta.pageCount,
+      bodySize: meta.bodySize,
       overwrote: true,
       versioned: false,
     };
@@ -290,8 +570,8 @@ async function writePdf(
   await app.vault.createBinary(path, copy.buffer);
   return {
     path,
-    pageCount: detailed.pageCount,
-    bodySize: detailed.bodySize,
+    pageCount: meta.pageCount,
+    bodySize: meta.bodySize,
     overwrote: false,
     versioned,
   };

@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
-import { getLastVersePdfPath, insertScripturePassage } from "./insert";
+import { getLastVersePdfPath, insertScriptureBatch } from "./insert";
 import type { SlideStyle } from "./pdf/style";
 import {
   DEFAULT_SECRET_ID,
@@ -8,6 +8,7 @@ import {
   type ScriptureInsertSettings,
 } from "./settings";
 import { isValidSecretId, toSecretId } from "./secrets";
+import type { BatchSlideMode } from "./util/multi-ref";
 import { ReferenceModal } from "./ui/reference-modal";
 import { ScriptureInsertSettingTab } from "./ui/settings-tab";
 
@@ -96,10 +97,15 @@ export default class ObsidianVersesPlugin extends Plugin {
         void this.runInsert(result.reference, {
           regeneratePdf: result.mode === "regenerate",
           slideStyle: { columns: result.columns },
+          mode: result.batchMode,
+          day: result.day,
         });
       },
       "",
-      { columns: this.settings.slideStyle.columns },
+      {
+        columns: this.settings.slideStyle.columns,
+        batchMode: this.settings.batchSlideMode,
+      },
     ).open();
   }
 
@@ -108,10 +114,12 @@ export default class ObsidianVersesPlugin extends Plugin {
     options: {
       regeneratePdf?: boolean;
       slideStyle?: Partial<SlideStyle>;
+      mode?: BatchSlideMode;
+      day?: number | null;
     } = {},
   ): Promise<void> {
     try {
-      await insertScripturePassage(
+      await insertScriptureBatch(
         this.app,
         this.settings,
         this.memoryCache,
