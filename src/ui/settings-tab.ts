@@ -96,7 +96,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("PDF folder")
       .setDesc(
-        "Vault path for one-page citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf; Insert adds -2, -3… when that file already exists.",
+        "Vault path for citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf; Insert adds -2, -3… when that file already exists.",
       )
       .addText((text) =>
         text
@@ -104,6 +104,53 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.pdfFolder)
           .onChange(async (v) => {
             this.plugin.settings.pdfFolder = v.replace(/^\/+|\/+$/g, "");
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("PDF subfolder")
+      .setDesc(
+        "Optional folder under PDF folder (e.g. Navigators → Attachments/VerseSlides/Navigators/). Leave blank to write in the PDF folder.",
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("Navigators")
+          .setValue(this.plugin.settings.pdfSubfolder)
+          .onChange(async (v) => {
+            this.plugin.settings.pdfSubfolder = v.replace(/^\/+|\/+$/g, "");
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("PDF name prefix")
+      .setDesc(
+        "Optional filename prefix (e.g. Navigators → Navigators_Romans-8-1-4.pdf). Dialog Day uses {prefix or Navigators}_Day-N_….",
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("Navigators")
+          .setValue(this.plugin.settings.pdfNamePrefix)
+          .onChange(async (v) => {
+            this.plugin.settings.pdfNamePrefix = v.trim();
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Multi-ref slides")
+      .setDesc(
+        "Default when the Insert dialog has a comma/semicolon list. Separate = one PDF per ref; All together = one combined PDF. Dialog can override.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("separate", "Separate slides")
+          .addOption("together", "All together")
+          .setValue(this.plugin.settings.batchSlideMode)
+          .onChange(async (v) => {
+            this.plugin.settings.batchSlideMode =
+              v === "together" ? "together" : "separate";
             await this.plugin.saveSettings();
           }),
       );

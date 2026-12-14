@@ -19,7 +19,7 @@ export interface ParsedReference {
 
 /** Short help for settings / modal (iPad-friendly formats). */
 export const REFERENCE_INPUT_HELP =
-  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23. Spaces OK instead of : and - (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23. Lists: Genesis 1:1-5; Romans 8:1-4, Psalm 23 (comma or semicolon). Spaces OK instead of : and - (Pencil / floating keyboard). Paths still use ESV canonical book names.";
 
 /**
  * Parse a user reference into book / chapter / optional verse range.
