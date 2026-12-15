@@ -24,12 +24,14 @@ export interface ScriptureInsertSettings {
   /** Vault folder for citation PDFs (no leading/trailing slash). */
   pdfFolder: string;
   /**
-   * Optional subfolder under `pdfFolder` (e.g. `Navigators` →
-   * `Attachments/VerseSlides/Navigators/`). Empty = write in pdfFolder.
+   * Optional subfolder under `pdfFolder` (location only — does not rename).
+   * e.g. `Navigators` → `Attachments/VerseSlides/Navigators/`.
+   * Empty = write in pdfFolder. Independent of prefix / Plan day.
    */
   pdfSubfolder: string;
   /**
-   * Optional filename prefix (e.g. `Navigators`). Dialog Day uses
+   * Optional filename start when Plan day is blank (e.g. `Navigators` →
+   * `Navigators_Romans-8-1-4.pdf`). Dialog Plan day uses
    * `{prefix or Navigators}_Day-N_…`. Empty = citation slug only.
    */
   pdfNamePrefix: string;
