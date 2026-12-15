@@ -3,6 +3,7 @@ import {
   normalizeBatchSlideMode,
   normalizePlanDay,
   parseReferenceList,
+  planDayPdfStem,
   resolvePdfFolder,
   separatePdfStem,
   splitReferenceList,
@@ -84,12 +85,22 @@ describe("naming", () => {
     expect(normalizePlanDay("01/01")).toBe("01-01");
   });
 
-  it("names separate slides with citation slug only", () => {
-    expect(separatePdfStem({ title: "Romans 8:1-4" })).toBe("Romans-8-1-4");
-    expect(separatePdfStem({ title: "Psalm 23" })).toBe("Psalm-23");
+  it("uses day value as the filename stem when Plan day is set", () => {
+    expect(planDayPdfStem("002")).toBe("002");
+    expect(separatePdfStem({ title: "Romans 8:1-4", day: "002" })).toBe(
+      "002",
+    );
+    expect(
+      togetherPdfStem({
+        titles: ["Genesis 1:1-5", "Romans 8:1-4"],
+        day: "01-01",
+      }),
+    ).toBe("01-01");
   });
 
-  it("names together PDFs as joined slugs", () => {
+  it("names without day as citation slugs", () => {
+    expect(separatePdfStem({ title: "Romans 8:1-4" })).toBe("Romans-8-1-4");
+    expect(separatePdfStem({ title: "Psalm 23" })).toBe("Psalm-23");
     expect(
       togetherPdfStem({
         titles: ["Genesis 1:1-5", "Romans 8:1-4"],
@@ -102,19 +113,19 @@ describe("naming", () => {
     ).toBe("Romans-8-1-4_Psalm-23");
   });
 
-  it("nests under plan subfolder + day only when day is set", () => {
+  it("puts plan-day files in the plan subfolder (day is the filename)", () => {
     expect(
       resolvePdfFolder("Attachments/VerseSlides", {
         planDaySubfolder: "bible reading/HEAR",
         day: "002",
       }),
-    ).toBe("Attachments/VerseSlides/bible reading/HEAR/002");
+    ).toBe("Attachments/VerseSlides/bible reading/HEAR");
     expect(
       resolvePdfFolder("Attachments/VerseSlides", {
         planDaySubfolder: "bible reading/HEAR",
         day: "01-01",
       }),
-    ).toBe("Attachments/VerseSlides/bible reading/HEAR/01-01");
+    ).toBe("Attachments/VerseSlides/bible reading/HEAR");
     expect(
       resolvePdfFolder("Attachments/VerseSlides", {
         planDaySubfolder: "bible reading/HEAR",
@@ -123,15 +134,10 @@ describe("naming", () => {
     ).toBe("Attachments/VerseSlides");
     expect(
       resolvePdfFolder("Attachments/VerseSlides", {
-        planDaySubfolder: "bible reading/HEAR",
-      }),
-    ).toBe("Attachments/VerseSlides");
-    expect(
-      resolvePdfFolder("Attachments/VerseSlides", {
         planDaySubfolder: "",
         day: "234",
       }),
-    ).toBe("Attachments/VerseSlides/234");
+    ).toBe("Attachments/VerseSlides");
     expect(resolvePdfFolder("Attachments/VerseSlides")).toBe(
       "Attachments/VerseSlides",
     );
