@@ -24,17 +24,11 @@ export interface ScriptureInsertSettings {
   /** Vault folder for citation PDFs (no leading/trailing slash). */
   pdfFolder: string;
   /**
-   * Optional subfolder under `pdfFolder` (location only — does not rename).
-   * e.g. `Navigators` → `Attachments/VerseSlides/Navigators/`.
-   * Empty = write in pdfFolder. Independent of prefix / Plan day.
+   * Optional subfolder used only when the Insert dialog’s Plan day is filled.
+   * e.g. `bible reading/HEAR` → `{pdfFolder}/bible reading/HEAR/{day}/…`.
+   * Ignored when Plan day is blank. Empty + day set → `{pdfFolder}/{day}/…`.
    */
-  pdfSubfolder: string;
-  /**
-   * Optional filename start when Plan day is blank (e.g. `Navigators` →
-   * `Navigators_Romans-8-1-4.pdf`). Dialog Plan day uses
-   * `{prefix or Navigators}_Day-N_…`. Empty = citation slug only.
-   */
-  pdfNamePrefix: string;
+  planDaySubfolder: string;
   /**
    * Default multi-ref Insert mode: one PDF per ref, or one combined PDF.
    * Dialog can override per insert.
@@ -69,8 +63,7 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   esvSecretName: DEFAULT_SECRET_ID,
   esvApiKeyLocal: "",
   pdfFolder: "Attachments/VerseSlides",
-  pdfSubfolder: "",
-  pdfNamePrefix: "",
+  planDaySubfolder: "",
   batchSlideMode: "separate",
   verseNotesFolder: "Bibles/ESV",
   writeVerseNotes: true,
@@ -81,31 +74,53 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   slideStyle: { ...DEFAULT_SLIDE_STYLE },
 };
 
+type LegacyPartial = Partial<ScriptureInsertSettings> & {
+  /** Removed in 0.3.18 — migrated into planDaySubfolder when present. */
+  pdfSubfolder?: string;
+  /** Removed in 0.3.18 — ignored. */
+  pdfNamePrefix?: string;
+};
+
 export function normalizeSettings(
-  partial: Partial<ScriptureInsertSettings> | null | undefined,
+  partial: LegacyPartial | null | undefined,
 ): ScriptureInsertSettings {
+  const raw = partial ?? {};
   const merged = {
     ...DEFAULT_SETTINGS,
-    ...(partial ?? {}),
+    ...raw,
   };
   if (typeof merged.poetryFidelity !== "boolean") {
     merged.poetryFidelity = false;
   }
-  if (typeof merged.pdfSubfolder !== "string") {
-    merged.pdfSubfolder = "";
-  } else {
-    merged.pdfSubfolder = merged.pdfSubfolder.replace(/^\/+|\/+$/g, "");
+
+  let planDaySubfolder = "";
+  if (typeof raw.planDaySubfolder === "string") {
+    planDaySubfolder = raw.planDaySubfolder;
+  } else if (typeof raw.pdfSubfolder === "string") {
+    planDaySubfolder = raw.pdfSubfolder;
   }
-  if (typeof merged.pdfNamePrefix !== "string") {
-    merged.pdfNamePrefix = "";
-  } else {
-    merged.pdfNamePrefix = merged.pdfNamePrefix.trim();
-  }
+  merged.planDaySubfolder = planDaySubfolder.replace(/^\/+|\/+$/g, "");
+
   merged.batchSlideMode = normalizeBatchSlideMode(merged.batchSlideMode);
   merged.slideStyle = normalizeSlideStyle(
-    (partial?.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
+    (raw.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
   );
-  return merged;
+
+  const cleaned: ScriptureInsertSettings = {
+    esvSecretName: merged.esvSecretName,
+    esvApiKeyLocal: merged.esvApiKeyLocal,
+    pdfFolder: merged.pdfFolder,
+    planDaySubfolder: merged.planDaySubfolder,
+    batchSlideMode: merged.batchSlideMode,
+    verseNotesFolder: merged.verseNotesFolder,
+    writeVerseNotes: merged.writeVerseNotes,
+    fetchFullChapter: merged.fetchFullChapter,
+    openPdfAfterWrite: merged.openPdfAfterWrite,
+    memoryCacheSize: merged.memoryCacheSize,
+    poetryFidelity: merged.poetryFidelity,
+    slideStyle: merged.slideStyle,
+  };
+  return cleaned;
 }
 
 /** Crossway free-API local-store caps. */

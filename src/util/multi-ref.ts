@@ -77,70 +77,52 @@ export function normalizeBatchSlideMode(
 }
 
 /**
- * Filename prefix for Navigators-style / settings naming.
- * Day ≥1 → `{base}_Day-{N}_` (base defaults to "Navigators").
- * Else settings prefix with a trailing `_` when non-empty.
+ * Normalize a freeform Plan day value (`002`, `234`, `01-01`, `10-15`).
+ * Empty → null. Strips path separators so day stays one folder segment.
  */
-export function buildStemPrefix(opts: {
-  settingsPrefix?: string;
-  day?: number | null;
-}): string {
-  const settings = (opts.settingsPrefix ?? "").trim().replace(/_+$/g, "");
-  const day = opts.day;
-  if (day != null && Number.isFinite(day) && day >= 1) {
-    const base = settings || "Navigators";
-    return `${base}_Day-${Math.floor(day)}_`;
-  }
-  return settings ? `${settings}_` : "";
-}
-
-/** Join pdfFolder + optional subfolder (no leading/trailing slashes). */
-export function resolvePdfFolder(
-  pdfFolder: string,
-  subfolder?: string,
-): string {
-  const root = pdfFolder.replace(/^\/+|\/+$/g, "");
-  const sub = (subfolder ?? "").replace(/^\/+|\/+$/g, "");
-  if (!sub) return root;
-  return `${root}/${sub}`;
+export function normalizePlanDay(value: unknown): string | null {
+  if (value == null) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const day = raw
+    .replace(/[/\\]+/g, "-")
+    .replace(/^\.+|\.+$/g, "")
+    .replace(/-+/g, "-")
+    .trim();
+  return day || null;
 }
 
 /**
- * Stem for an all-together multi-ref PDF.
- * Prefer a day-only stem when Day is set; otherwise prefix + joined slugs.
+ * PDF output folder.
+ * With Plan day: `{pdfFolder}/{planDaySubfolder?}/{day}/`.
+ * Without Plan day: `{pdfFolder}` only (plan subfolder ignored).
  */
-export function togetherPdfStem(opts: {
-  titles: string[];
-  settingsPrefix?: string;
-  day?: number | null;
-}): string {
-  const prefix = buildStemPrefix({
-    settingsPrefix: opts.settingsPrefix,
-    day: opts.day,
-  });
-  const day = opts.day;
-  if (day != null && Number.isFinite(day) && day >= 1) {
-    // Drop trailing `_` for a clean Navigators_Day-N.pdf
-    return prefix.replace(/_+$/g, "") || `Navigators_Day-${Math.floor(day)}`;
-  }
+export function resolvePdfFolder(
+  pdfFolder: string,
+  opts?: {
+    planDaySubfolder?: string;
+    day?: string | null;
+  },
+): string {
+  const root = pdfFolder.replace(/^\/+|\/+$/g, "");
+  const day = normalizePlanDay(opts?.day);
+  if (!day) return root;
+  const sub = (opts?.planDaySubfolder ?? "").replace(/^\/+|\/+$/g, "");
+  if (!sub) return `${root}/${day}`;
+  return `${root}/${sub}/${day}`;
+}
+
+/** Stem for an all-together multi-ref PDF (joined citation slugs). */
+export function togetherPdfStem(opts: { titles: string[] }): string {
   const joined = opts.titles
     .map((t) => slugifyReference(t))
     .filter(Boolean)
     .join("_");
-  const stem = `${prefix}${joined}`;
-  return stem.slice(0, 120) || "VerseSlides-batch";
+  return joined.slice(0, 120) || "VerseSlides-batch";
 }
 
-/** Stem for one separate-slide PDF (prefix + citation slug). */
-export function separatePdfStem(opts: {
-  title: string;
-  settingsPrefix?: string;
-  day?: number | null;
-}): string {
-  const prefix = buildStemPrefix({
-    settingsPrefix: opts.settingsPrefix,
-    day: opts.day,
-  });
+/** Stem for one separate-slide PDF (citation slug only). */
+export function separatePdfStem(opts: { title: string }): string {
   const slug = slugifyReference(opts.title);
-  return `${prefix}${slug}`.slice(0, 120) || slug || "verse";
+  return slug.slice(0, 120) || "verse";
 }
