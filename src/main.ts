@@ -115,7 +115,7 @@ export default class ObsidianVersesPlugin extends Plugin {
       regeneratePdf?: boolean;
       slideStyle?: Partial<SlideStyle>;
       mode?: BatchSlideMode;
-      day?: number | null;
+      day?: string | null;
     } = {},
   ): Promise<void> {
     try {

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildStemPrefix,
   normalizeBatchSlideMode,
+  normalizePlanDay,
   parseReferenceList,
   resolvePdfFolder,
   separatePdfStem,
   splitReferenceList,
   togetherPdfStem,
 } from "../src/util/multi-ref";
+import { normalizeSettings } from "../src/settings";
 
 describe("splitReferenceList", () => {
   it("splits on commas and semicolons", () => {
@@ -72,57 +73,88 @@ describe("parseReferenceList", () => {
 });
 
 describe("naming", () => {
-  it("builds Navigators_Day-N_ prefix when day is set", () => {
-    expect(buildStemPrefix({ day: 5 })).toBe("Navigators_Day-5_");
-    expect(buildStemPrefix({ settingsPrefix: "Nav", day: 12 })).toBe(
-      "Nav_Day-12_",
-    );
+  it("normalizes freeform plan days", () => {
+    expect(normalizePlanDay("002")).toBe("002");
+    expect(normalizePlanDay("234")).toBe("234");
+    expect(normalizePlanDay("01-01")).toBe("01-01");
+    expect(normalizePlanDay("10-15")).toBe("10-15");
+    expect(normalizePlanDay("  5  ")).toBe("5");
+    expect(normalizePlanDay("")).toBeNull();
+    expect(normalizePlanDay("   ")).toBeNull();
+    expect(normalizePlanDay("01/01")).toBe("01-01");
   });
 
-  it("uses settings prefix without day", () => {
-    expect(buildStemPrefix({ settingsPrefix: "Navigators" })).toBe(
-      "Navigators_",
-    );
-    expect(buildStemPrefix({})).toBe("");
+  it("names separate slides with citation slug only", () => {
+    expect(separatePdfStem({ title: "Romans 8:1-4" })).toBe("Romans-8-1-4");
+    expect(separatePdfStem({ title: "Psalm 23" })).toBe("Psalm-23");
   });
 
-  it("names separate slides with prefix + slug", () => {
-    expect(
-      separatePdfStem({ title: "Romans 8:1-4", day: 3 }),
-    ).toBe("Navigators_Day-3_Romans-8-1-4");
-    expect(
-      separatePdfStem({
-        title: "Psalm 23",
-        settingsPrefix: "Navigators",
-      }),
-    ).toBe("Navigators_Psalm-23");
-  });
-
-  it("names together PDFs as Day-N or joined slugs", () => {
+  it("names together PDFs as joined slugs", () => {
     expect(
       togetherPdfStem({
         titles: ["Genesis 1:1-5", "Romans 8:1-4"],
-        day: 7,
       }),
-    ).toBe("Navigators_Day-7");
+    ).toBe("Genesis-1-1-5_Romans-8-1-4");
     expect(
       togetherPdfStem({
         titles: ["Romans 8:1-4", "Psalm 23"],
-        settingsPrefix: "Navigators",
       }),
-    ).toBe("Navigators_Romans-8-1-4_Psalm-23");
+    ).toBe("Romans-8-1-4_Psalm-23");
   });
 
-  it("resolves subfolders under VerseSlides", () => {
-    expect(resolvePdfFolder("Attachments/VerseSlides", "Navigators")).toBe(
-      "Attachments/VerseSlides/Navigators",
-    );
-    expect(resolvePdfFolder("Attachments/VerseSlides", "")).toBe(
+  it("nests under plan subfolder + day only when day is set", () => {
+    expect(
+      resolvePdfFolder("Attachments/VerseSlides", {
+        planDaySubfolder: "bible reading/HEAR",
+        day: "002",
+      }),
+    ).toBe("Attachments/VerseSlides/bible reading/HEAR/002");
+    expect(
+      resolvePdfFolder("Attachments/VerseSlides", {
+        planDaySubfolder: "bible reading/HEAR",
+        day: "01-01",
+      }),
+    ).toBe("Attachments/VerseSlides/bible reading/HEAR/01-01");
+    expect(
+      resolvePdfFolder("Attachments/VerseSlides", {
+        planDaySubfolder: "bible reading/HEAR",
+        day: null,
+      }),
+    ).toBe("Attachments/VerseSlides");
+    expect(
+      resolvePdfFolder("Attachments/VerseSlides", {
+        planDaySubfolder: "bible reading/HEAR",
+      }),
+    ).toBe("Attachments/VerseSlides");
+    expect(
+      resolvePdfFolder("Attachments/VerseSlides", {
+        planDaySubfolder: "",
+        day: "234",
+      }),
+    ).toBe("Attachments/VerseSlides/234");
+    expect(resolvePdfFolder("Attachments/VerseSlides")).toBe(
       "Attachments/VerseSlides",
     );
-    expect(resolvePdfFolder("Attachments/VerseSlides", "/Navigators/")).toBe(
-      "Attachments/VerseSlides/Navigators",
-    );
+  });
+});
+
+describe("normalizeSettings plan-day migration", () => {
+  it("keeps planDaySubfolder and drops legacy prefix/subfolder knobs", () => {
+    const s = normalizeSettings({
+      planDaySubfolder: "bible reading/HEAR",
+      pdfSubfolder: "Navigators",
+      pdfNamePrefix: "Navigators",
+    } as never);
+    expect(s.planDaySubfolder).toBe("bible reading/HEAR");
+    expect("pdfSubfolder" in s).toBe(false);
+    expect("pdfNamePrefix" in s).toBe(false);
+  });
+
+  it("migrates legacy pdfSubfolder into planDaySubfolder", () => {
+    const s = normalizeSettings({
+      pdfSubfolder: "Navigators",
+    } as never);
+    expect(s.planDaySubfolder).toBe("Navigators");
   });
 });
 

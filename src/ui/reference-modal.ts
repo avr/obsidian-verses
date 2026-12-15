@@ -5,6 +5,7 @@ import {
 } from "../pdf/style";
 import {
   normalizeBatchSlideMode,
+  normalizePlanDay,
   type BatchSlideMode,
 } from "../util/multi-ref";
 import { REFERENCE_INPUT_HELP } from "../util/reference";
@@ -18,8 +19,11 @@ export interface ReferenceModalResult {
   columns: SlideColumns;
   /** separate = one PDF per ref; together = one combined PDF. */
   batchMode: BatchSlideMode;
-  /** Plan day (≥1) → {prefix or Navigators}_Day-N_… filename; null = normal slug. */
-  day: number | null;
+  /**
+   * Freeform plan day (`002`, `01-01`, …). When set, PDFs go under
+   * `{pdfFolder}/{planDaySubfolder}/{day}/`. Null = default citation path.
+   */
+  day: string | null;
 }
 
 export interface ReferenceModalDefaults {
@@ -107,16 +111,15 @@ export class ReferenceModal extends Modal {
     new Setting(contentEl)
       .setName("Plan day (optional)")
       .setDesc(
-        "Renames the file only — not a folder. Day 5 → Navigators_Day-5_Romans-8-1-4.pdf (or your Settings prefix_Day-5_…). Blank = normal citation name (+ Settings prefix if set). Subfolder still comes from Settings.",
+        "Freeform day label (002, 234, 01-01, 10-15). When filled, PDFs go under Settings “Subfolder for plan days” + this day. Blank = default citation name in the PDF folder (plan subfolder ignored).",
       )
       .addText((text) => {
         text
-          .setPlaceholder("e.g. 5")
+          .setPlaceholder("e.g. 002 or 01-01")
           .setValue(this.dayText)
           .onChange((v) => {
             this.dayText = v;
           });
-        text.inputEl.inputMode = "numeric";
       });
 
     new Setting(contentEl)
@@ -141,7 +144,7 @@ export class ReferenceModal extends Modal {
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Multi-ref: comma or semicolon between citations. Where vs name: Settings subfolder = folder only; Settings prefix + Plan day = file name only.",
+      text: "Multi-ref: comma or semicolon between citations. Plan day nests under Settings “Subfolder for plan days”; blank Plan day keeps default PDF-folder naming.",
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",
@@ -205,14 +208,6 @@ export class ReferenceModal extends Modal {
     el.focus();
   }
 
-  private parseDay(): number | null {
-    const t = this.dayText.trim();
-    if (!t) return null;
-    const n = Number(t);
-    if (!Number.isFinite(n) || n < 1) return null;
-    return Math.floor(n);
-  }
-
   private submit(mode: ReferenceSubmitMode): void {
     const ref = this.value.trim();
     if (!ref || this.submitted) return;
@@ -223,7 +218,7 @@ export class ReferenceModal extends Modal {
       mode,
       columns: this.columns,
       batchMode: this.batchMode,
-      day: this.parseDay(),
+      day: normalizePlanDay(this.dayText),
     });
   }
 

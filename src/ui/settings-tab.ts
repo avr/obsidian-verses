@@ -95,7 +95,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "PDF location vs name: folder + subfolder choose where the file goes; filename prefix and the insert dialog’s Plan day change only the file name.",
+      text: "PDF path: citation files go in PDF folder. Fill Plan day in the Insert dialog to nest under Subfolder for plan days + that day (e.g. …/bible reading/HEAR/002/). Blank Plan day ignores the plan subfolder.",
     });
 
     new Setting(containerEl)
@@ -114,31 +114,16 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("PDF subfolder (where)")
+      .setName("Subfolder for plan days")
       .setDesc(
-        "Optional folder under PDF folder — location only, does not rename files. Example: Navigators → Attachments/VerseSlides/Navigators/. Blank = write in the PDF folder. Applies even when Plan day / prefix are blank.",
+        "Used only when the Insert dialog’s Plan day is filled. Example: bible reading/HEAR + Plan day 002 → Attachments/VerseSlides/bible reading/HEAR/002/Romans-8-1-4.pdf. Blank Plan day → write in the PDF folder (this setting ignored).",
       )
       .addText((text) =>
         text
-          .setPlaceholder("Navigators")
-          .setValue(this.plugin.settings.pdfSubfolder)
+          .setPlaceholder("bible reading/HEAR")
+          .setValue(this.plugin.settings.planDaySubfolder)
           .onChange(async (v) => {
-            this.plugin.settings.pdfSubfolder = v.replace(/^\/+|\/+$/g, "");
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName("Filename prefix (name)")
-      .setDesc(
-        "Optional start of the file name when Plan day is blank. Example: Navigators → Navigators_Romans-8-1-4.pdf. Blank → Romans-8-1-4.pdf. If Plan day is filled in the insert dialog, this becomes {prefix or Navigators}_Day-N_… instead.",
-      )
-      .addText((text) =>
-        text
-          .setPlaceholder("Navigators")
-          .setValue(this.plugin.settings.pdfNamePrefix)
-          .onChange(async (v) => {
-            this.plugin.settings.pdfNamePrefix = v.trim();
+            this.plugin.settings.planDaySubfolder = v.replace(/^\/+|\/+$/g, "");
             await this.plugin.saveSettings();
           }),
       );

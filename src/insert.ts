@@ -16,6 +16,7 @@ import type { ScriptureInsertSettings } from "./settings";
 import { stripFootnotesForPdf } from "./esv/footnotes";
 import { extractShapedVerseRange } from "./esv/poetry-html";
 import {
+  normalizePlanDay,
   parseReferenceList,
   resolvePdfFolder,
   separatePdfStem,
@@ -57,11 +58,11 @@ export interface InsertOptions {
   regeneratePdf?: boolean;
   /** Per-insert slide overrides (e.g. dialog Columns). Merged over settings. */
   slideStyle?: Partial<SlideStyle>;
-  /** Override PDF folder (already includes optional subfolder). */
+  /** Override PDF folder (already includes optional plan-day path). */
   pdfFolder?: string;
   /**
    * Stem builder after ESV canonical title is known.
-   * Default: citation slug only (settings prefix/day applied by batch helpers).
+   * Default: citation slug only.
    */
   stemFromTitle?: (canonicalTitle: string) => string;
   /** Skip opening the PDF (batch opens once at the end). */
@@ -75,8 +76,11 @@ export interface BatchInsertOptions {
   slideStyle?: Partial<SlideStyle>;
   /** separate = one PDF per ref; together = one multi-page PDF. */
   mode?: BatchSlideMode;
-  /** Plan day (≥1) → {prefix or Navigators}_Day-N_… filename. */
-  day?: number | null;
+  /**
+   * Freeform Plan day (`002`, `01-01`, …). When set, PDFs nest under
+   * `{pdfFolder}/{planDaySubfolder}/{day}/`. Null/blank = PDF folder only.
+   */
+  day?: string | null;
 }
 
 /** Last successful PDF path (for FineNotes handoff helpers). */
@@ -100,15 +104,10 @@ export async function insertScripturePassage(
     ...(options.slideStyle ?? {}),
   });
   const pdfFolder =
-    options.pdfFolder ??
-    resolvePdfFolder(settings.pdfFolder, settings.pdfSubfolder);
+    options.pdfFolder ?? resolvePdfFolder(settings.pdfFolder);
   const baseStem = options.stemFromTitle
     ? options.stemFromTitle(prepared.title)
-    : separatePdfStem({
-        title: prepared.title,
-        settingsPrefix: settings.pdfNamePrefix,
-        day: null,
-      });
+    : separatePdfStem({ title: prepared.title });
 
   const detailed = await buildVerseSlidePdfDetailed({
     canonical: prepared.slide.canonical,
@@ -184,11 +183,11 @@ export async function insertScriptureBatch(
 
   const mode: BatchSlideMode =
     options.mode ?? settings.batchSlideMode ?? "separate";
-  const day = options.day ?? null;
-  const pdfFolder = resolvePdfFolder(
-    settings.pdfFolder,
-    settings.pdfSubfolder,
-  );
+  const day = normalizePlanDay(options.day);
+  const pdfFolder = resolvePdfFolder(settings.pdfFolder, {
+    planDaySubfolder: settings.planDaySubfolder,
+    day,
+  });
   // Resolve full style once so Settings font/layout/colors inherit on multi-ref
   // (dialog may only override columns).
   const slideStyle = normalizeSlideStyle({
@@ -196,10 +195,6 @@ export async function insertScriptureBatch(
     ...(options.slideStyle ?? {}),
   });
   const regeneratePdf = options.regeneratePdf === true;
-  const stemOpts = {
-    settingsPrefix: settings.pdfNamePrefix,
-    day,
-  };
 
   if (mode === "together" && listed.refs.length >= 1) {
     return [
@@ -207,7 +202,7 @@ export async function insertScriptureBatch(
         regeneratePdf,
         slideStyle,
         pdfFolder,
-        stemOpts,
+        day,
       }),
     ];
   }
@@ -222,7 +217,7 @@ export async function insertScriptureBatch(
         pdfFolder,
         skipOpen: listed.refs.length > 1,
         skipNotice: listed.refs.length > 1,
-        stemFromTitle: (title) => separatePdfStem({ title, ...stemOpts }),
+        stemFromTitle: (title) => separatePdfStem({ title }),
       }),
     );
   }
@@ -376,7 +371,7 @@ async function insertTogether(
     /** Already merged settings + dialog override. */
     slideStyle: SlideStyle;
     pdfFolder: string;
-    stemOpts: { settingsPrefix: string; day: number | null };
+    day: string | null;
   },
 ): Promise<InsertResult> {
   const started = performance.now();
@@ -401,11 +396,7 @@ async function insertTogether(
   }
 
   const titles = prepared.map((p) => p.title);
-  const baseStem = togetherPdfStem({
-    titles,
-    settingsPrefix: opts.stemOpts.settingsPrefix,
-    day: opts.stemOpts.day,
-  });
+  const baseStem = togetherPdfStem({ titles });
   const merged = await mergePdfBytes(partBytes);
   const pdf = await writePdfFile(app, opts.pdfFolder, baseStem, merged, {
     overwrite: opts.regeneratePdf,
@@ -427,10 +418,9 @@ async function insertTogether(
   }
 
   const ms = Math.round(performance.now() - started);
-  const label =
-    opts.stemOpts.day != null && opts.stemOpts.day >= 1
-      ? `Day ${Math.floor(opts.stemOpts.day)} (${titles.join("; ")})`
-      : titles.join("; ");
+  const label = opts.day
+    ? `Day ${opts.day} (${titles.join("; ")})`
+    : titles.join("; ");
   const verb =
     opts.regeneratePdf && pdf.overwrote ? "regenerated" : "wrote";
   const versionNote = pdf.versioned
