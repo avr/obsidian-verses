@@ -25,8 +25,8 @@ export interface ScriptureInsertSettings {
   pdfFolder: string;
   /**
    * Optional subfolder used only when the Insert dialog’s Plan day is filled.
-   * e.g. `bible reading/HEAR` → `{pdfFolder}/bible reading/HEAR/{day}/…`.
-   * Ignored when Plan day is blank. Empty + day set → `{pdfFolder}/{day}/…`.
+   * e.g. `bible reading/HEAR` + day `002` → `{pdfFolder}/bible reading/HEAR/002.pdf`.
+   * Ignored when Plan day is blank. Empty + day set → `{pdfFolder}/{day}.pdf`.
    */
   planDaySubfolder: string;
   /**

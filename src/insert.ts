@@ -77,8 +77,8 @@ export interface BatchInsertOptions {
   /** separate = one PDF per ref; together = one multi-page PDF. */
   mode?: BatchSlideMode;
   /**
-   * Freeform Plan day (`002`, `01-01`, …). When set, PDFs nest under
-   * `{pdfFolder}/{planDaySubfolder}/{day}/`. Null/blank = PDF folder only.
+   * Freeform Plan day (`002`, `01-01`, …). When set, file is
+   * `{pdfFolder}/{planDaySubfolder}/{day}.pdf`. Null/blank = citation naming.
    */
   day?: string | null;
 }
@@ -217,7 +217,7 @@ export async function insertScriptureBatch(
         pdfFolder,
         skipOpen: listed.refs.length > 1,
         skipNotice: listed.refs.length > 1,
-        stemFromTitle: (title) => separatePdfStem({ title }),
+        stemFromTitle: (title) => separatePdfStem({ title, day }),
       }),
     );
   }
@@ -396,7 +396,7 @@ async function insertTogether(
   }
 
   const titles = prepared.map((p) => p.title);
-  const baseStem = togetherPdfStem({ titles });
+  const baseStem = togetherPdfStem({ titles, day: opts.day });
   const merged = await mergePdfBytes(partBytes);
   const pdf = await writePdfFile(app, opts.pdfFolder, baseStem, merged, {
     overwrite: opts.regeneratePdf,

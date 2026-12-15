@@ -78,7 +78,7 @@ export function normalizeBatchSlideMode(
 
 /**
  * Normalize a freeform Plan day value (`002`, `234`, `01-01`, `10-15`).
- * Empty → null. Strips path separators so day stays one folder segment.
+ * Empty → null. Strips path separators so day stays one filename segment.
  */
 export function normalizePlanDay(value: unknown): string | null {
   if (value == null) return null;
@@ -94,7 +94,7 @@ export function normalizePlanDay(value: unknown): string | null {
 
 /**
  * PDF output folder.
- * With Plan day: `{pdfFolder}/{planDaySubfolder?}/{day}/`.
+ * With Plan day: `{pdfFolder}/{planDaySubfolder?}` (day is the filename, not a folder).
  * Without Plan day: `{pdfFolder}` only (plan subfolder ignored).
  */
 export function resolvePdfFolder(
@@ -108,12 +108,26 @@ export function resolvePdfFolder(
   const day = normalizePlanDay(opts?.day);
   if (!day) return root;
   const sub = (opts?.planDaySubfolder ?? "").replace(/^\/+|\/+$/g, "");
-  if (!sub) return `${root}/${day}`;
-  return `${root}/${sub}/${day}`;
+  if (!sub) return root;
+  return `${root}/${sub}`;
 }
 
-/** Stem for an all-together multi-ref PDF (joined citation slugs). */
-export function togetherPdfStem(opts: { titles: string[] }): string {
+/** Filename stem when Plan day is set (`002` → `002.pdf`). */
+export function planDayPdfStem(day: string): string {
+  const normalized = normalizePlanDay(day);
+  return (normalized ?? "day").slice(0, 120);
+}
+
+/**
+ * Stem for an all-together multi-ref PDF.
+ * Plan day set → day value; else joined citation slugs.
+ */
+export function togetherPdfStem(opts: {
+  titles: string[];
+  day?: string | null;
+}): string {
+  const day = normalizePlanDay(opts.day);
+  if (day) return planDayPdfStem(day);
   const joined = opts.titles
     .map((t) => slugifyReference(t))
     .filter(Boolean)
@@ -121,8 +135,16 @@ export function togetherPdfStem(opts: { titles: string[] }): string {
   return joined.slice(0, 120) || "VerseSlides-batch";
 }
 
-/** Stem for one separate-slide PDF (citation slug only). */
-export function separatePdfStem(opts: { title: string }): string {
+/**
+ * Stem for one separate-slide PDF.
+ * Plan day set → day value; else citation slug.
+ */
+export function separatePdfStem(opts: {
+  title: string;
+  day?: string | null;
+}): string {
+  const day = normalizePlanDay(opts.day);
+  if (day) return planDayPdfStem(day);
   const slug = slugifyReference(opts.title);
   return slug.slice(0, 120) || "verse";
 }

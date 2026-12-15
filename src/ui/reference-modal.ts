@@ -20,8 +20,8 @@ export interface ReferenceModalResult {
   /** separate = one PDF per ref; together = one combined PDF. */
   batchMode: BatchSlideMode;
   /**
-   * Freeform plan day (`002`, `01-01`, …). When set, PDFs go under
-   * `{pdfFolder}/{planDaySubfolder}/{day}/`. Null = default citation path.
+   * Freeform plan day (`002`, `01-01`, …). When set, file is
+   * `{pdfFolder}/{planDaySubfolder}/{day}.pdf`. Null = citation naming.
    */
   day: string | null;
 }
@@ -111,7 +111,7 @@ export class ReferenceModal extends Modal {
     new Setting(contentEl)
       .setName("Plan day (optional)")
       .setDesc(
-        "Freeform day label (002, 234, 01-01, 10-15). When filled, PDFs go under Settings “Subfolder for plan days” + this day. Blank = default citation name in the PDF folder (plan subfolder ignored).",
+        "Freeform day label (002, 234, 01-01, 10-15). When filled, the PDF filename is that day under Settings “Subfolder for plan days” (e.g. …/HEAR/002.pdf). Blank = citation name in the PDF folder (plan subfolder ignored).",
       )
       .addText((text) => {
         text
@@ -144,7 +144,7 @@ export class ReferenceModal extends Modal {
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Multi-ref: comma or semicolon between citations. Plan day nests under Settings “Subfolder for plan days”; blank Plan day keeps default PDF-folder naming.",
+      text: "Multi-ref: comma or semicolon between citations. Plan day → {subfolder}/{day}.pdf; blank Plan day keeps citation naming in the PDF folder.",
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",

@@ -95,7 +95,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
 
     containerEl.createEl("p", {
       cls: "bnsi-settings-status",
-      text: "PDF path: citation files go in PDF folder. Fill Plan day in the Insert dialog to nest under Subfolder for plan days + that day (e.g. …/bible reading/HEAR/002/). Blank Plan day ignores the plan subfolder.",
+      text: "PDF path: citation files go in PDF folder. Fill Plan day in the Insert dialog to write {day}.pdf under Subfolder for plan days (e.g. …/bible reading/HEAR/002.pdf). Blank Plan day keeps citation naming and ignores the plan subfolder.",
     });
 
     new Setting(containerEl)
@@ -116,7 +116,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Subfolder for plan days")
       .setDesc(
-        "Used only when the Insert dialog’s Plan day is filled. Example: bible reading/HEAR + Plan day 002 → Attachments/VerseSlides/bible reading/HEAR/002/Romans-8-1-4.pdf. Blank Plan day → write in the PDF folder (this setting ignored).",
+        "Used only when the Insert dialog’s Plan day is filled. Example: bible reading/HEAR + Plan day 002 → Attachments/VerseSlides/bible reading/HEAR/002.pdf. Blank Plan day → citation name in the PDF folder (this setting ignored).",
       )
       .addText((text) =>
         text
