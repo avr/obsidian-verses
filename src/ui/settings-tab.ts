@@ -93,10 +93,15 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       text: REFERENCE_INPUT_HELP,
     });
 
+    containerEl.createEl("p", {
+      cls: "bnsi-settings-status",
+      text: "PDF location vs name: folder + subfolder choose where the file goes; filename prefix and the insert dialog’s Plan day change only the file name.",
+    });
+
     new Setting(containerEl)
       .setName("PDF folder")
       .setDesc(
-        "Vault path for citation PDFs (FineNotes Insert PDF / drop). Named by cited range, e.g. Romans-8-1-4.pdf; Insert adds -2, -3… when that file already exists.",
+        "Root vault folder for citation PDFs (FineNotes Insert PDF / drop). Default name is the cited range, e.g. Romans-8-1-4.pdf; Insert adds -2, -3… when that file already exists.",
       )
       .addText((text) =>
         text
@@ -109,9 +114,9 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("PDF subfolder")
+      .setName("PDF subfolder (where)")
       .setDesc(
-        "Optional folder under PDF folder (e.g. Navigators → Attachments/VerseSlides/Navigators/). Leave blank to write in the PDF folder.",
+        "Optional folder under PDF folder — location only, does not rename files. Example: Navigators → Attachments/VerseSlides/Navigators/. Blank = write in the PDF folder. Applies even when Plan day / prefix are blank.",
       )
       .addText((text) =>
         text
@@ -124,9 +129,9 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("PDF name prefix")
+      .setName("Filename prefix (name)")
       .setDesc(
-        "Optional filename prefix (e.g. Navigators → Navigators_Romans-8-1-4.pdf). Dialog Day uses {prefix or Navigators}_Day-N_….",
+        "Optional start of the file name when Plan day is blank. Example: Navigators → Navigators_Romans-8-1-4.pdf. Blank → Romans-8-1-4.pdf. If Plan day is filled in the insert dialog, this becomes {prefix or Navigators}_Day-N_… instead.",
       )
       .addText((text) =>
         text

@@ -18,7 +18,7 @@ export interface ReferenceModalResult {
   columns: SlideColumns;
   /** separate = one PDF per ref; together = one combined PDF. */
   batchMode: BatchSlideMode;
-  /** Navigators day → Navigators_Day-N_… when set. */
+  /** Plan day (≥1) → {prefix or Navigators}_Day-N_… filename; null = normal slug. */
   day: number | null;
 }
 
@@ -105,9 +105,9 @@ export class ReferenceModal extends Modal {
       );
 
     new Setting(contentEl)
-      .setName("Day (optional)")
+      .setName("Plan day (optional)")
       .setDesc(
-        "Navigators-style names: Day 5 → Navigators_Day-5_…. Leave blank for citation slugs (or Settings prefix/subfolder).",
+        "Renames the file only — not a folder. Day 5 → Navigators_Day-5_Romans-8-1-4.pdf (or your Settings prefix_Day-5_…). Blank = normal citation name (+ Settings prefix if set). Subfolder still comes from Settings.",
       )
       .addText((text) => {
         text
@@ -141,7 +141,7 @@ export class ReferenceModal extends Modal {
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",
-      text: "Multi-ref: comma or semicolon between citations. Settings can set a PDF prefix and/or Navigators/ subfolder under VerseSlides.",
+      text: "Multi-ref: comma or semicolon between citations. Where vs name: Settings subfolder = folder only; Settings prefix + Plan day = file name only.",
     });
     contentEl.createEl("p", {
       cls: "bnsi-hint",

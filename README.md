@@ -2,7 +2,7 @@
 
 Obsidian companion for Aaron’s FineNotes sermon-capture path ([avr/obsidian-verses](https://github.com/avr/obsidian-verses)):
 
-**Insert scripture** (⌘⇧V / Ctrl+Shift+V, ribbon, or Command Palette) → type a reference (or a **comma/semicolon list**) → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write **LATB PDF** slide(s) → FineNotes **Insert PDF / drop**. Multi-ref: **Separate** (one PDF per ref) or **All together** (one combined PDF); optional Day → `Navigators_Day-N_…` naming / Settings prefix + subfolder.
+**Insert scripture** (⌘⇧V / Ctrl+Shift+V, ribbon, or Command Palette) → type a reference (or a **comma/semicolon list**) → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write **LATB PDF** slide(s) → FineNotes **Insert PDF / drop**. Multi-ref: **Separate** (one PDF per ref) or **All together** (one combined PDF). **Where vs name:** Settings **subfolder** = folder only; Settings **prefix** + dialog **Plan day** = file name only (`Navigators_Day-N_…`).
 
 Plugin **id** (BRAT / install folder): `obsidian-verses`. User-facing name: **Verse Slides**.
 
@@ -23,7 +23,7 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on).
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`).
-5. **Insert** creates the **LATB PDF** when missing, or writes a **new versioned file** (`Galatians-2-20-2.pdf`, then `-3`, …) when one already exists — prior FineNotes markup stays untouched. **Regenerate** (confirm) replaces the **original** unsuffixed PDF after slide-setting changes (including **Columns**). Multi-ref **Separate** writes one PDF per citation (chapter ranges like `Genesis 1-2` expand to one slide per chapter; long OT chapters may still multi-page); **All together** merges each citation’s pages into one file. Settings **font / layout / colors** always apply on multi-ref; dialog **Columns** overrides columns only. Optional dialog **Day** → `Navigators_Day-N_…`; Settings **PDF name prefix** / **PDF subfolder** (e.g. `Navigators/`). Chapter Markdown still refreshes to **Local Bible Ref** format on either path. PDF hanging verse gutters apply only on poetry books; prose stays flush left.
+5. **Insert** creates the **LATB PDF** when missing, or writes a **new versioned file** (`Galatians-2-20-2.pdf`, then `-3`, …) when one already exists — prior FineNotes markup stays untouched. **Regenerate** (confirm) replaces the **original** unsuffixed PDF after slide-setting changes (including **Columns**). Multi-ref **Separate** writes one PDF per citation (chapter ranges like `Genesis 1-2` expand to one slide per chapter; long OT chapters may still multi-page); **All together** merges each citation’s pages into one file. Settings **font / layout / colors** always apply on multi-ref; dialog **Columns** overrides columns only. **PDF path:** Settings **PDF folder** + optional **subfolder** (where). **PDF name:** citation slug; optional Settings **filename prefix**; optional dialog **Plan day** → `{prefix or Navigators}_Day-N_…` (day does not create a folder). Chapter Markdown still refreshes to **Local Bible Ref** format on either path. PDF hanging verse gutters apply only on poetry books; prose stays flush left.
 6. Open PDF; notice shows ms + source (and the path just written). Copy/Reveal last PDF point at that path.
 
 Same-chapter follow-ups skip the network once the chapter file (or memory) is warm — that is the pew win for 2–3 refs. Compatible with [Local Bible Ref](https://github.com/c4mpbellsoup/local-bible-ref) / Disciple’s Journal paths (`Bibles/ESV/…`).
@@ -71,8 +71,8 @@ Full-chapter download costs about one API call (same as a short range). Cost is 
 | --- | --- |
 | Secret id (Keychain) | `esv-api-key` (lowercase + dashes; falls back to plugin settings on mobile) |
 | PDF folder | `Attachments/VerseSlides` |
-| PDF subfolder | _(empty)_ — e.g. `Navigators` |
-| PDF name prefix | _(empty)_ — e.g. `Navigators`; dialog Day → `Navigators_Day-N_…` |
+| PDF subfolder (where) | _(empty)_ — e.g. `Navigators` → `…/VerseSlides/Navigators/` (folder only) |
+| Filename prefix (name) | _(empty)_ — e.g. `Navigators` → `Navigators_Romans-8-1-4.pdf`; dialog Plan day → `{prefix or Navigators}_Day-N_…` |
 | Multi-ref slides | **Separate** (dialog can choose All together) |
 | Chapter notes root | `Bibles/ESV` |
 | Write chapter Markdown | on |

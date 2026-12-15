@@ -75,7 +75,7 @@ export interface BatchInsertOptions {
   slideStyle?: Partial<SlideStyle>;
   /** separate = one PDF per ref; together = one multi-page PDF. */
   mode?: BatchSlideMode;
-  /** Navigators day number → Navigators_Day-N_… naming. */
+  /** Plan day (≥1) → {prefix or Navigators}_Day-N_… filename. */
   day?: number | null;
 }
 
