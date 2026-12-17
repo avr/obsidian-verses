@@ -73,6 +73,41 @@ describe("biblical vs verse-per-line", () => {
     expect(md).not.toMatch(/^ {2}<sup>37<\/sup>/m);
   });
 
+  it("flushes a prose continuation whose verse marker is not at the start", () => {
+    // John 19:24 ends after the Psalm 22 quote; v25 is mid-sentence.
+    const john = `[17] and he went out, bearing his own cross. [18] There they crucified him. [19] Pilate also wrote an inscription. [20] Many of the Jews read this inscription. [21] So the chief priests said to Pilate. [22] Pilate answered, "What I have written I have written."
+
+[23] When the soldiers had crucified Jesus, they took his garments. [24] so they said to one another, "Let us not tear it." This was to fulfill the Scripture which says,
+
+    "They divided my garments among them,
+        and for my clothing they cast lots."
+
+    So the soldiers did these things, [25] but standing by the cross of Jesus were his mother. [26] When Jesus saw his mother. [27] Then he said to the disciple.
+
+[28] After this, Jesus, knowing that all was now finished, said, "I thirst."`;
+    const raw = linesForBiblical(john);
+    const soldiers = raw.find((l) => l.text.includes("So the soldiers"));
+    expect(soldiers?.indent).toBe(1);
+    expect(mostlyPoetryLines(raw)).toBe(false);
+    const flushed = flushProseVerseStarts(raw);
+    expect(flushed.find((l) => l.text.includes("So the soldiers"))?.indent).toBe(
+      0,
+    );
+    expect(flushed.find((l) => l.text.includes("They divided"))?.indent).toBe(1);
+    expect(
+      flushed.find((l) => l.text.includes("cast lots"))?.indent,
+    ).toBeGreaterThan(0);
+
+    const md = formatPassageForMarkdown(john, 19);
+    expect(md).toMatch(/^ {2}"They divided/m);
+    expect(md).toMatch(
+      /^So the soldiers did these things, <sup>25<\/sup> but standing/m,
+    );
+    expect(md).not.toMatch(/^ {2}So the soldiers/m);
+    expect(md.split("\n").every((l) => !/^ {4}/.test(l))).toBe(true);
+    expect(md.split("\n").every((l) => !/^\s*>/.test(l))).toBe(true);
+  });
+
   it("verse-per-line forces one verse start per line", () => {
     const lines = linesForVersePerLine(romans8Snippet);
     const withMarkers = lines.filter((l) => /\[\d+\]/.test(l.text));

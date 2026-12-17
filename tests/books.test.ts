@@ -81,5 +81,11 @@ describe("isPoetryBook", () => {
     expect(isPoetryBook("Romans")).toBe(false);
     expect(isPoetryBook("Romans 8")).toBe(false);
     expect(isPoetryBook("John 3:16")).toBe(false);
+    expect(isPoetryBook("John 18:28-40")).toBe(false);
+    expect(isPoetryBook("John 19:17-27")).toBe(false);
+    expect(isPoetryBook("Job 35")).toBe(true);
+    expect(isPoetryBook("Job 36:16-33")).toBe(true);
+    expect(isPoetryBook("Micah 4")).toBe(false);
+    expect(isPoetryBook("Revelation 12")).toBe(false);
   });
 });

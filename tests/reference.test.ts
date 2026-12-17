@@ -142,14 +142,74 @@ describe("extractVerseRange", () => {
     "[1] First verse. [2] Second verse. [3] Third. [4] Fourth.";
 
   it("extracts a range", () => {
-    expect(extractVerseRange(sample, 2, 3)).toContain("[2]");
-    expect(extractVerseRange(sample, 2, 3)).toContain("[3]");
+    expect(extractVerseRange(sample, 2, 3)).toBe(
+      "[2] Second verse. [3] Third.",
+    );
     expect(extractVerseRange(sample, 2, 3)).not.toContain("[1]");
     expect(extractVerseRange(sample, 2, 3)).not.toContain("[4]");
   });
 
   it("returns all when no range", () => {
     expect(extractVerseRange(sample)).toBe(sample);
+  });
+
+  it("keeps ESV paragraph breaks and does not split verses inside one", () => {
+    const john = `[28] Then they led Jesus from the house of Caiaphas. [29] So Pilate went outside. [30] They answered him. [31] Pilate said to them. [32] This was to fulfill the word.
+
+[33] So Pilate entered his headquarters again. [34] Jesus answered. [38] Pilate said to him, "What is truth?"
+
+After he had said this, he went back outside. [39] But you have a custom. [40] They cried out again.`;
+    const early = extractVerseRange(john, 28, 32);
+    expect(early).toBe(
+      "[28] Then they led Jesus from the house of Caiaphas. [29] So Pilate went outside. [30] They answered him. [31] Pilate said to them. [32] This was to fulfill the word.",
+    );
+    expect(early).not.toMatch(/\[28\][\s\S]*\n\n\[29\]/);
+
+    const later = extractVerseRange(john, 33, 40);
+    expect(later.startsWith("[33] So Pilate entered")).toBe(true);
+    expect(later).toContain("\n\nAfter he had said this");
+    expect(later).toContain("[39] But you have a custom. [40] They cried out again.");
+    expect(later).not.toMatch(/\[39\][\s\S]*\n\n\[40\]/);
+    expect(later).not.toContain("[32]");
+  });
+
+  it("keeps Job poetry lines and stanza breaks inside a verse range", () => {
+    const job = `[16] He also allured you out of distress
+    into a broad place where there was no cramping,
+    and what was set on your table was full of fatness.
+
+[17] "But you are full of the judgment on the wicked;
+    judgment and justice seize you.
+[18] Beware lest wrath entice you into scoffing,
+    and let not the greatness of the ransom turn you aside.
+
+[24] "Remember to extol his work,
+    of which men have sung.
+[34] Out of range.`;
+    const got = extractVerseRange(job, 16, 18);
+    expect(got.startsWith("[16] He also allured")).toBe(true);
+    expect(got).toContain("\n\n[17] ");
+    expect(got).toMatch(/seize you\.\n\[18\] Beware/);
+    expect(got).not.toContain("[24]");
+    expect(got).not.toContain("[34]");
+    expect(got).not.toMatch(/\[17\][\s\S]*\n\n\[18\]/);
+  });
+
+  it("keeps the first poetry line's indent and drops a previous verse's words", () => {
+    const job = `[15] He delivers the afflicted by their affliction.
+
+    [16] He also allured you out of distress
+        into a broad place.
+
+    [17] "But you are full of the judgment on the wicked;`;
+    const got = extractVerseRange(job, 16, 16);
+    expect(got.startsWith("    [16] He also allured")).toBe(true);
+    expect(got).toContain("\n        into a broad place.");
+    expect(got).not.toContain("[15]");
+    expect(got).not.toContain("[17]");
+
+    const prose = `[16] So he delivered him over to them to be crucified. So they took Jesus, [17] and he went out.`;
+    expect(extractVerseRange(prose, 17, 17)).toBe("[17] and he went out.");
   });
 });
 

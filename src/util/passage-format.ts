@@ -43,13 +43,16 @@ export function mostlyPoetryLines(lines: FormattedLine[]): boolean {
 }
 
 /**
- * ESV text often leaves poetry leading spaces on the verse after a quote
- * (Romans 8:37 after the v36 citation). In prose chapters those verse-start
- * lines must be flush; poetry books keep indented verse starts (Psalm half-lines).
+ * ESV text often leaves poetry leading spaces on the prose that follows a
+ * quote. Romans 8:37 starts the line (`[37] No, in all…`). John 19:24-25
+ * puts the verse marker later (`So the soldiers did these things, [25] but…`).
+ * Any prose line that carries a verse marker is flush. Quote lines with no
+ * marker keep their indent. Poetry books do not use this (Psalm half-lines
+ * may start with `[n]` and stay indented).
  */
 export function flushProseVerseStarts(lines: FormattedLine[]): FormattedLine[] {
   return lines.map((l) =>
-    l.indent > 0 && /^\[\d+\]/.test(l.text) ? { ...l, indent: 0 } : l,
+    l.indent > 0 && /\[\d+\]/.test(l.text) ? { ...l, indent: 0 } : l,
   );
 }
 

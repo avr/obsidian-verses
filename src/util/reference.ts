@@ -178,7 +178,11 @@ export function chapterFilePath(
 }
 
 /**
- * Pull `[n]…` verse blocks from ESV passage text.
+ * Pull a verse span from ESV passage text, keeping the original paragraph
+ * and poetry breaks between those verses.
+ *
+ * A slide that cites `John 18:28-40` or `Job 36:16-33` must not invent a
+ * blank line before every `[n]`. Whole chapters already skip this cut.
  * If start/end omitted, returns the whole passage trimmed.
  */
 export function extractVerseRange(
@@ -198,15 +202,19 @@ export function extractVerseRange(
   }
   if (indices.length === 0) return text;
 
-  const parts: string[] = [];
-  for (let i = 0; i < indices.length; i++) {
-    const cur = indices[i]!;
-    if (cur.n < verseStart || cur.n > end) continue;
-    const next = indices[i + 1];
-    const chunk = text.slice(cur.index, next ? next.index : text.length).trim();
-    if (chunk) parts.push(chunk);
-  }
-  return parts.length > 0 ? parts.join("\n\n") : text;
+  const first = indices.find((v) => v.n >= verseStart && v.n <= end);
+  if (!first) return text;
+  // Keep poetry spaces on the first included line (`    [16] …`). Do not
+  // walk back into the previous verse's words (`… Jesus, [17] …`).
+  let start = first.index;
+  let i = start;
+  while (i > 0 && (text[i - 1] === " " || text[i - 1] === "\t")) i--;
+  if (i === 0 || text[i - 1] === "\n") start = i;
+  const after = indices.find((v) => v.index > first.index && v.n > end);
+  return text
+    .slice(start, after ? after.index : text.length)
+    .replace(/^\n+/, "")
+    .trimEnd();
 }
 
 /**

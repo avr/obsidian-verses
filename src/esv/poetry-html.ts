@@ -283,7 +283,12 @@ export function shapedLinesFromMarkdownPoetry(body: string): FormattedLine[] | n
   return null;
 }
 
-/** Keep shaped lines whose current verse falls in [start, end]. */
+/**
+ * Keep shaped lines that belong to verses in [start, end].
+ * A line can hold several `[n]` markers (one ESV paragraph) or none
+ * (poetry half-line continuing the previous verse). Do not drop a paragraph
+ * whose first marker is mid-line, and do not keep a verse past `end`.
+ */
 export function extractShapedVerseRange(
   lines: FormattedLine[],
   verseStart?: number,
@@ -293,13 +298,51 @@ export function extractShapedVerseRange(
   const end = verseEnd ?? verseStart;
   const out: FormattedLine[] = [];
   let current: number | null = null;
+  let seen = false;
+
   for (const line of lines) {
-    const m = /^\[(\d+)\]/.exec(line.text);
-    if (m) current = Number(m[1]);
-    if (current != null && current >= verseStart && current <= end) {
+    const markers = [...line.text.matchAll(/\[(\d+)\]/g)].map((m) =>
+      Number(m[1]),
+    );
+    if (markers.length === 0) {
+      if (!seen || current == null || current < verseStart || current > end) {
+        continue;
+      }
       out.push(line);
+      continue;
     }
+
+    const inRange = markers.filter((n) => n >= verseStart && n <= end);
+    if (inRange.length === 0) {
+      const last = markers[markers.length - 1]!;
+      if ((seen && last > end) || (!seen && markers[0]! > end)) break;
+      current = last;
+      continue;
+    }
+
+    // Words before the first in-range marker belong to the previous verse.
+    // Keep them when that verse is already in range (John 19:24's
+    // "So the soldiers did these things," before [25]). Drop them when the
+    // slide starts at this marker (John 19:17 drops the tail of v16).
+    let text = line.text;
+    if (current == null || current < verseStart) {
+      const startAt = text.indexOf(`[${inRange[0]}]`);
+      if (startAt > 0) text = text.slice(startAt);
+    }
+    const over = markers.find((n) => n > end);
+    if (over != null) {
+      const cut = text.indexOf(`[${over}]`);
+      if (cut >= 0) text = text.slice(0, cut);
+    }
+    text = text.trim();
+    seen = true;
+    current = inRange[inRange.length - 1]!;
+    if (text) out.push({ ...line, text });
+    if (over != null) break;
   }
+
+  while (out.length && out[0]!.text === "") out.shift();
+  while (out.length && out[out.length - 1]!.text === "") out.pop();
   return out;
 }
 
