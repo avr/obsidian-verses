@@ -11,5 +11,8 @@ export function stripMarkdownArtifacts(raw: string): string {
     .replace(/^---+\s*$/gm, "") // hr rules
     .replace(/^- \[[^\]]+\]\([^)]+\)\s*$/gm, "") // prev/next nav links
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    // Keep leading spaces: they are the poetry indent of the first line
+    // (`    [16] …` on a verse-range slide). Trim blank lines and the tail.
+    .replace(/^\n+/, "")
+    .replace(/\s+$/, "");
 }

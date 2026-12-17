@@ -19,6 +19,14 @@ describe("stripMarkdownArtifacts", () => {
     expect(cleaned).not.toContain("# Romans");
     expect(cleaned).toContain("[1] Text");
   });
+
+  it("keeps the poetry indent on the first line of a verse range", () => {
+    const cleaned = stripMarkdownArtifacts(
+      "    [16] He also allured you out of distress\n        into a broad place.\n",
+    );
+    expect(cleaned.startsWith("    [16] He also allured")).toBe(true);
+    expect(cleaned).toContain("\n        into a broad place.");
+  });
 });
 
 describe("PDF fit does not keep heading lines", () => {
