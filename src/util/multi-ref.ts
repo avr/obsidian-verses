@@ -1,5 +1,5 @@
 import {
-  expandChapterRange,
+  chapterRangeTitle,
   MAX_CHAPTER_RANGE,
   parseChapterRange,
   parseReference,
@@ -8,7 +8,7 @@ import { slugifyReference } from "./slug";
 
 export type BatchSlideMode = "separate" | "together";
 
-/** Split a typed list on commas / semicolons; trim empties. */
+/** Split a typed list on commas / semicolons; trim empties. Never splits on `-`. */
 export function splitReferenceList(input: string): string[] {
   return input
     .split(/[,;]+/)
@@ -17,15 +17,19 @@ export function splitReferenceList(input: string): string[] {
 }
 
 export interface ParsedReferenceList {
-  /** Trimmed reference strings that parse (chapter ranges already expanded). */
+  /**
+   * Trimmed reference strings that parse.
+   * Chapter ranges stay one citation (`Nahum 1-3`), not one ref per chapter.
+   */
   refs: string[];
   /** Human messages for pieces that did not parse. */
   errors: string[];
 }
 
 /**
- * One list token → one or more insert refs.
- * `Genesis 1-2` expands to `Genesis 1`, `Genesis 2`; verse cites stay one ref.
+ * One list token → one insert citation.
+ * `Nahum 1-3` / `Genesis 1–2` stay one ref (one continuous PDF).
+ * Verse cites (`John 18:28-40`) stay one ref. Hyphen is never a list separator.
  */
 export function expandReferencePart(part: string): {
   refs: string[];
@@ -43,7 +47,7 @@ export function expandReferencePart(part: string): {
         error: `Chapter range “${trimmed}” is too long (max ${MAX_CHAPTER_RANGE}).`,
       };
     }
-    return { refs: expandChapterRange(range) };
+    return { refs: [chapterRangeTitle(range)] };
   }
 
   if (parseReference(trimmed)) return { refs: [trimmed] };
@@ -52,7 +56,7 @@ export function expandReferencePart(part: string): {
 
 /**
  * Split and validate a comma/semicolon-separated reference list.
- * Chapter ranges (`Genesis 1-2`) expand to one whole-chapter ref per chapter.
+ * Chapter ranges (`Nahum 1-3`) remain one citation each.
  * Single refs (no separators) still go through the same path.
  */
 export function parseReferenceList(input: string): ParsedReferenceList {

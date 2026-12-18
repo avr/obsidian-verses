@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   chapterFilePath,
+  chapterRangeTitle,
   expandChapterRange,
   extractVerseRange,
   isChapterRangeTail,
+  joinChapterPassages,
   parseChapterRange,
   parseReference,
   slideTitle,
@@ -99,16 +101,35 @@ describe("parseReference", () => {
 });
 
 describe("chapter ranges", () => {
-  it("detects hyphen tails without colon as chapter spans", () => {
+  it("detects hyphen / en / em tails without colon as chapter spans", () => {
     expect(isChapterRangeTail("1-2")).toBe(true);
     expect(isChapterRangeTail("1–3")).toBe(true);
+    expect(isChapterRangeTail("1—3")).toBe(true);
     expect(isChapterRangeTail("1:2")).toBe(false);
     expect(isChapterRangeTail("1:1-17")).toBe(false);
+    expect(isChapterRangeTail("28-40")).toBe(true); // only with book+no colon
     expect(isChapterRangeTail("1 2")).toBe(false);
     expect(isChapterRangeTail("23")).toBe(false);
   });
 
-  it("parses and expands Genesis 1-2", () => {
+  it("parses Nahum 1-3 with hyphen, en dash, and em dash", () => {
+    for (const input of ["Nahum 1-3", "Nahum 1–3", "Nahum 1—3", "nah 1-3"]) {
+      const range = parseChapterRange(input);
+      expect(range).toMatchObject({
+        book: "Nahum",
+        chapterStart: 1,
+        chapterEnd: 3,
+      });
+      expect(chapterRangeTitle(range!)).toBe("Nahum 1-3");
+      expect(expandChapterRange(range!)).toEqual([
+        "Nahum 1",
+        "Nahum 2",
+        "Nahum 3",
+      ]);
+    }
+  });
+
+  it("parses and expands Genesis 1-2 for fetch/cache", () => {
     const range = parseChapterRange("Genesis 1-2");
     expect(range).toMatchObject({
       book: "Genesis",
@@ -116,13 +137,30 @@ describe("chapter ranges", () => {
       chapterEnd: 2,
     });
     expect(expandChapterRange(range!)).toEqual(["Genesis 1", "Genesis 2"]);
+    expect(chapterRangeTitle(range!)).toBe("Genesis 1-2");
   });
 
   it("keeps verse cites out of parseChapterRange", () => {
     expect(parseChapterRange("Genesis 1:2")).toBeNull();
     expect(parseChapterRange("Matthew 1:1-17")).toBeNull();
+    expect(parseChapterRange("John 18:28-40")).toBeNull();
     expect(parseChapterRange("Psalm 1")).toBeNull();
     expect(parseChapterRange("gal 2 20")).toBeNull();
+  });
+
+  it("joins chapter passages with a blank line only between chapters", () => {
+    const joined = joinChapterPassages([
+      "[1] An oracle concerning Nineveh.\n\n[2] The LORD is a jealous and avenging God.",
+      "[1] The scatterer has come up against you.",
+      "[1] Woe to the bloody city.",
+    ]);
+    expect(joined).toContain("avenging God.\n\n[1] The scatterer");
+    expect(joined).toContain("against you.\n\n[1] Woe to the bloody city.");
+    // Does not invent a blank line before every verse inside a chapter.
+    expect(joined).toContain(
+      "[1] An oracle concerning Nineveh.\n\n[2] The LORD is a jealous",
+    );
+    expect(joined.match(/\n\n/g)?.length).toBe(3);
   });
 });
 

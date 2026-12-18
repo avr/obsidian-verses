@@ -24,10 +24,16 @@ import {
   type BatchSlideMode,
 } from "./util/multi-ref";
 import {
+  chapterRangeTitle,
+  expandChapterRange,
   extractVerseRange,
+  joinChapterPassages,
+  MAX_CHAPTER_RANGE,
+  parseChapterRange,
   parseReference,
   slideTitle,
   withCanonicalBook,
+  type ChapterRange,
   type ParsedReference,
 } from "./util/reference";
 import { nextCitationPdfStem } from "./util/slug";
@@ -125,7 +131,7 @@ export async function insertScripturePassage(
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
-    notePath = await writeChapterNote(
+    notePath = await writePreparedChapterNotes(
       app,
       settings,
       prepared,
@@ -158,8 +164,8 @@ export async function insertScripturePassage(
 
 /**
  * Insert one or more references (comma/semicolon list).
- * Separate → one PDF per ref (OT long ranges may still multi-page).
- * Together → one PDF with each ref’s pages appended.
+ * Separate → one PDF per citation (chapter ranges like Nahum 1-3 are one PDF).
+ * Together → one PDF with each citation’s pages appended.
  */
 export async function insertScriptureBatch(
   app: App,
@@ -246,6 +252,11 @@ interface PreparedSlide {
   fromMemory: boolean;
   fromChapterFile: boolean;
   wantFidelity: boolean;
+  /**
+   * When the citation is a chapter span (`Nahum 1-3`), each whole chapter
+   * prepared for cache notes. PDF uses the combined `slide` under one title.
+   */
+  rangeParts?: PreparedSlide[];
 }
 
 async function prepareSlide(
@@ -257,10 +268,87 @@ async function prepareSlide(
   const query = reference.trim();
   if (!query) throw new Error("Reference is empty.");
 
+  const range = parseChapterRange(query);
+  if (range) {
+    return prepareChapterRangeSlide(app, settings, memory, query, range);
+  }
+
+  return prepareSingleChapterSlide(app, settings, memory, query);
+}
+
+/**
+ * Same-book chapter span → one continuous PDF under one citation title.
+ * Chapters are fetched/cached individually, then joined for layout.
+ */
+async function prepareChapterRangeSlide(
+  app: App,
+  settings: ScriptureInsertSettings,
+  memory: PassageMemoryCache,
+  query: string,
+  range: ChapterRange,
+): Promise<PreparedSlide> {
+  const span = range.chapterEnd - range.chapterStart + 1;
+  if (span > MAX_CHAPTER_RANGE) {
+    throw new Error(
+      `Chapter range “${query}” is too long (max ${MAX_CHAPTER_RANGE}).`,
+    );
+  }
+
+  const parts: PreparedSlide[] = [];
+  for (const chapterRef of expandChapterRange(range)) {
+    parts.push(
+      await prepareSingleChapterSlide(app, settings, memory, chapterRef),
+    );
+  }
+  if (parts.length === 0) {
+    throw new Error(`Could not prepare chapter range “${query}”.`);
+  }
+
+  const book = parts[0]!.parsed.book;
+  const title = chapterRangeTitle({
+    ...range,
+    book,
+  });
+  const passage = joinChapterPassages(parts.map((p) => p.slide.passage));
+  const anyShaped = parts.some((p) => (p.slide.shapedLines?.length ?? 0) > 0);
+  const shapedLines = anyShaped
+    ? parts.flatMap((p) => p.slide.shapedLines ?? [])
+    : undefined;
+
+  return {
+    query,
+    title,
+    slide: {
+      query,
+      canonical: title,
+      passage,
+      footnotes: [],
+      crossrefs: [],
+      shapedLines,
+      fetchedAt: parts[0]!.chapter.fetchedAt,
+    },
+    parsed: parts[0]!.parsed,
+    chapter: parts[0]!.chapter,
+    fromMemory: parts.every((p) => p.fromMemory),
+    fromChapterFile: parts.some((p) => p.fromChapterFile),
+    wantFidelity: parts[0]!.wantFidelity,
+    rangeParts: parts,
+  };
+}
+
+async function prepareSingleChapterSlide(
+  app: App,
+  settings: ScriptureInsertSettings,
+  memory: PassageMemoryCache,
+  reference: string,
+): Promise<PreparedSlide> {
+  const query = reference.trim();
+  if (!query) throw new Error("Reference is empty.");
+
   const parsedIn = parseReference(query);
   if (!parsedIn) {
     throw new Error(
-      `Could not parse “${query}”. Try John 3:16, Romans 8:1-4, gal 2:20, or Psalm 23.`,
+      `Could not parse “${query}”. Try John 3:16, Romans 8:1-4, Nahum 1-3, gal 2:20, or Psalm 23.`,
     );
   }
 
@@ -408,7 +496,7 @@ async function insertTogether(
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
     for (const p of prepared) {
-      const path = await writeChapterNote(app, settings, p, true);
+      const path = await writePreparedChapterNotes(app, settings, p, true);
       if (path) notePath = path;
     }
   }
@@ -452,6 +540,24 @@ async function mergePdfBytes(parts: Uint8Array[]): Promise<Uint8Array> {
     for (const page of copied) out.addPage(page);
   }
   return out.save();
+}
+
+/** Write chapter Markdown for a slide; chapter spans write every chapter. */
+async function writePreparedChapterNotes(
+  app: App,
+  settings: ScriptureInsertSettings,
+  prepared: PreparedSlide,
+  quiet: boolean,
+): Promise<string | undefined> {
+  const parts = prepared.rangeParts?.length
+    ? prepared.rangeParts
+    : [prepared];
+  let lastPath: string | undefined;
+  for (const part of parts) {
+    const path = await writeChapterNote(app, settings, part, quiet);
+    if (path) lastPath = path;
+  }
+  return lastPath;
 }
 
 async function writeChapterNote(

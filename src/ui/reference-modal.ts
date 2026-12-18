@@ -63,12 +63,12 @@ export class ReferenceModal extends Modal {
     new Setting(contentEl)
       .setName("Reference")
       .setDesc(
-        "One ref, or a list: Genesis 1-2, Psalm 1, Matthew 1:1-17. Chapter ranges (1-2) expand per chapter. Spaces OK — romans 8 1 4.",
+        "One ref, or a list: Nahum 1-3, Psalm 1, Matthew 1:1-17. Chapter ranges (1-3) are one continuous PDF. Spaces OK — romans 8 1 4.",
       )
       .addText((text) => {
         this.inputEl = text.inputEl;
         text
-          .setPlaceholder("Genesis 1-2, Psalm 1, Matthew 1:1-17")
+          .setPlaceholder("Nahum 1-3, Psalm 1, Matthew 1:1-17")
           .setValue(this.value)
           .onChange((v) => {
             this.value = v;
@@ -96,7 +96,7 @@ export class ReferenceModal extends Modal {
     new Setting(contentEl)
       .setName("Slides")
       .setDesc(
-        "Separate: one PDF per reference (long OT ranges may still multi-page). All together: one PDF with each ref’s pages appended.",
+        "Separate: one PDF per citation (Nahum 1-3 stays one multi-page PDF). All together: one PDF with each citation’s pages appended.",
       )
       .addDropdown((d) =>
         d

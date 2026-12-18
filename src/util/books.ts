@@ -328,14 +328,15 @@ export function resolveBookName(raw: string): string {
 
 /**
  * Book folder / display name from an ESV `canonical` string such as
- * `Galatians 2`, `Galatians 2:20`, `1 John 1:1`, `Song of Solomon 2:1`.
+ * `Galatians 2`, `Galatians 2:20`, `1 John 1:1`, `Song of Solomon 2:1`,
+ * or a same-book chapter span `Nahum 1-3`.
  */
 export function bookFromCanonical(canonical: string): string {
   const t = canonical.trim();
   if (!t) return "";
-  // Require book + chapter (and optional verses): "Galatians 2", "Galatians 2:20"
+  // Book + chapter; optional verse cite (`2:20`, `2:1-4`) or chapter span (`1-3`).
   const m = t.match(
-    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+\d+(?:\s*:\s*\d+(?:\s*[-–—]\s*\d+)?)?\s*$/,
+    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+\d+(?:(?:\s*:\s*\d+(?:\s*[-–—]\s*\d+)?)|(?:\s*[-–—]\s*\d+))?\s*$/,
   );
   if (!m?.[1]) return "";
   return resolveBookName(m[1].trim());
