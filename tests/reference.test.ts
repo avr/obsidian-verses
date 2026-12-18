@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chapterFilePath,
   chapterRangeTitle,
+  combineChapterRangeBodies,
   expandChapterRange,
   extractVerseRange,
   isChapterRangeTail,
@@ -161,6 +162,59 @@ describe("chapter ranges", () => {
       "[1] An oracle concerning Nineveh.\n\n[2] The LORD is a jealous",
     );
     expect(joined.match(/\n\n/g)?.length).toBe(3);
+  });
+
+  it("keeps all chapters when only some have shapedLines (0.3.21 regression)", () => {
+    // Aaron day 17: poetry fidelity on; Nahum 3 shaped from HTML/MD, 1–2
+    // passage-only after HTML miss → old code kept only the shaped chapter.
+    const mixed = combineChapterRangeBodies([
+      {
+        passage:
+          "[1] An oracle concerning Nineveh.\n[2] The LORD is a jealous God.",
+        shapedLines: undefined,
+      },
+      {
+        passage: "[1] The scatterer has come up against you.",
+        shapedLines: undefined,
+      },
+      {
+        passage: "[1] Woe to the bloody city.",
+        shapedLines: [
+          { text: "[1] Woe to the bloody city.", indent: 0 },
+          { text: "all full of lies and plunder—", indent: 1 },
+        ],
+      },
+    ]);
+    expect(mixed.shapedLines).toBeUndefined();
+    expect(mixed.passage).toContain("An oracle concerning Nineveh");
+    expect(mixed.passage).toContain("The scatterer has come up");
+    expect(mixed.passage).toContain("Woe to the bloody city");
+  });
+
+  it("joins shapedLines across chapters when every chapter has them", () => {
+    const all = combineChapterRangeBodies([
+      {
+        passage: "[1] ch1",
+        shapedLines: [{ text: "[1] ch1", indent: 0 }],
+      },
+      {
+        passage: "[1] ch2",
+        shapedLines: [{ text: "[1] ch2", indent: 0 }],
+      },
+      {
+        passage: "[1] ch3",
+        shapedLines: [{ text: "[1] ch3", indent: 0 }],
+      },
+    ]);
+    expect(all.shapedLines?.map((l) => l.text)).toEqual([
+      "[1] ch1",
+      "",
+      "[1] ch2",
+      "",
+      "[1] ch3",
+    ]);
+    expect(all.passage).toContain("ch1");
+    expect(all.passage).toContain("ch3");
   });
 });
 

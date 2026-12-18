@@ -108,6 +108,36 @@ export function joinChapterPassages(passages: string[]): string {
 }
 
 /**
+ * Combine per-chapter slide bodies for a chapter-range PDF.
+ *
+ * Poetry-fidelity `shapedLines` are used only when every chapter has them.
+ * If any chapter is passage-only (HTML miss / cache without poetry shape),
+ * fall back to the joined passage — otherwise the PDF would silently keep
+ * only the shaped chapter(s) (e.g. title "Nahum 1-3" but body = Nahum 3).
+ */
+export function combineChapterRangeBodies(
+  parts: Array<{ passage: string; shapedLines?: { text: string; indent: number }[] }>,
+): {
+  passage: string;
+  shapedLines?: { text: string; indent: number }[];
+} {
+  const passage = joinChapterPassages(parts.map((p) => p.passage));
+  if (parts.length === 0) return { passage: "" };
+
+  const allShaped = parts.every((p) => (p.shapedLines?.length ?? 0) > 0);
+  if (!allShaped) {
+    return { passage, shapedLines: undefined };
+  }
+
+  const shapedLines: { text: string; indent: number }[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0) shapedLines.push({ text: "", indent: 0 });
+    shapedLines.push(...parts[i]!.shapedLines!);
+  }
+  return { passage, shapedLines };
+}
+
+/**
  * Parse a user reference into book / chapter / optional verse range.
  * Colons and hyphens are optional for verses: `romans 8 1 4` ≡ `Romans 8:1-4`.
  * Hyphen chapter spans (`Genesis 1-2`) are not verse cites — use parseChapterRange.
