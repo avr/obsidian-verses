@@ -115,6 +115,41 @@ describe("buildVerseSlidePdf", () => {
     expect(withoutFit.bodySize).toBeGreaterThanOrEqual(withFit.bodySize);
   });
 
+  it("builds one continuous PDF titled for a chapter range", async () => {
+    // Synthetic Nahum 1–3: enough text to paginate, one citation title.
+    const ch1 = Array.from(
+      { length: 12 },
+      (_, i) =>
+        `[${i + 1}] Nahum chapter one verse ${i + 1} with enough words to wrap across the slide measure.`,
+    ).join("\n\n");
+    const ch2 = Array.from(
+      { length: 10 },
+      (_, i) =>
+        `[${i + 1}] Nahum chapter two verse ${i + 1} continues the oracle against Nineveh.`,
+    ).join("\n\n");
+    const ch3 = Array.from(
+      { length: 10 },
+      (_, i) =>
+        `[${i + 1}] Nahum chapter three verse ${i + 1} closes the continuous range slide.`,
+    ).join("\n\n");
+    const passage = [ch1, ch2, ch3].join("\n\n");
+    const result = await buildVerseSlidePdfDetailed({
+      canonical: "Nahum 1-3",
+      passage,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true },
+    });
+    expect(result.pageCount).toBeGreaterThan(1);
+    const drawn = pdfDrawnText(result.bytes);
+    // Default style titleAllCaps → one citation title on every page.
+    expect(drawn).toMatch(/NAHUM 1-3\s+\(1\/\d+\)/);
+    expect(drawn).toMatch(/NAHUM 1-3\s+\(2\/\d+\)/);
+    expect(drawn).not.toMatch(/NAHUM 1\s+\(/);
+    expect(drawn).not.toContain("NAHUM 2");
+    expect(drawn).not.toContain("NAHUM 3");
+    expect(drawn).toContain("chapter one verse 1");
+    expect(drawn).toContain("chapter three verse 10");
+  });
+
   it("builds a 2-column prose slide and a poetry slide", async () => {
     const prose = await buildVerseSlidePdfDetailed({
       canonical: "Romans 8:1-4",

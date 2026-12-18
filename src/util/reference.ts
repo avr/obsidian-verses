@@ -27,28 +27,31 @@ export interface ChapterRange {
 
 /** Short help for settings / modal (iPad-friendly formats). */
 export const REFERENCE_INPUT_HELP =
-  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23 · Genesis 1-2 (chapter range). Lists: Genesis 1-2, Psalm 1, Matthew 1:1-17 (comma or semicolon). Spaces OK instead of : and - for verses (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23 · Nahum 1-3 (one continuous chapter-range PDF; hyphen / en / em dash). Lists: Nahum 1-3, Psalm 1, Matthew 1:1-17 (comma or semicolon — not hyphen). Spaces OK instead of : and - for verses (Pencil / floating keyboard). Paths still use ESV canonical book names.";
 
-/** Max chapters expanded from one `Book N-M` token (Navigators days are small). */
+/** Max chapters in one `Book N-M` token (Navigators days are small). */
 export const MAX_CHAPTER_RANGE = 50;
+
+/** ASCII hyphen, en dash, em dash — accepted in chapter and verse spans. */
+export const RANGE_DASH = "[-–—]";
 
 const BOOK_AND_TAIL =
   /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d[\d\s.:\-–—]*)$/i;
 
 /**
  * True when the numeric tail is a chapter span (`1-2`), not a verse cite.
- * Colon / period → verse. Hyphen/dash with no colon → chapter range.
+ * Colon / period → verse. Hyphen/en/em dash with no colon → chapter range.
  * Space-only (`1 2`) stays a verse cite for iPad (`gal 2 20`).
  */
 export function isChapterRangeTail(tail: string): boolean {
   const t = tail.trim();
   if (!t || /[:.]/.test(t)) return false;
-  return /^\d+\s*[-–—]\s*\d+\s*$/.test(t);
+  return new RegExp(`^\\d+\\s*${RANGE_DASH}\\s*\\d+\\s*$`).test(t);
 }
 
 /**
- * Parse `Genesis 1-2` / `1 John 1–3` as an inclusive chapter span.
- * Returns null for verse citations and whole single chapters.
+ * Parse `Genesis 1-2` / `Nahum 1–3` / `1 John 1—3` as an inclusive chapter span.
+ * Returns null for verse citations (`John 18:28-40`) and whole single chapters.
  */
 export function parseChapterRange(input: string): ChapterRange | null {
   const raw = input.trim().replace(/\s+/g, " ");
@@ -79,7 +82,12 @@ export function parseChapterRange(input: string): ChapterRange | null {
   return { raw, book, chapterStart, chapterEnd };
 }
 
-/** Expand a chapter range into whole-chapter reference strings. */
+/** Citation / PDF title for a chapter span, e.g. `Nahum 1-3`. */
+export function chapterRangeTitle(range: ChapterRange): string {
+  return `${range.book} ${range.chapterStart}-${range.chapterEnd}`;
+}
+
+/** Expand a chapter range into whole-chapter reference strings (fetch/cache). */
 export function expandChapterRange(range: ChapterRange): string[] {
   const refs: string[] = [];
   for (let c = range.chapterStart; c <= range.chapterEnd; c++) {
@@ -89,10 +97,21 @@ export function expandChapterRange(range: ChapterRange): string[] {
 }
 
 /**
+ * Join whole-chapter slide bodies into one continuous passage.
+ * Blank line between chapters only — no per-verse blank lines invented.
+ */
+export function joinChapterPassages(passages: string[]): string {
+  return passages
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
  * Parse a user reference into book / chapter / optional verse range.
  * Colons and hyphens are optional for verses: `romans 8 1 4` ≡ `Romans 8:1-4`.
  * Hyphen chapter spans (`Genesis 1-2`) are not verse cites — use parseChapterRange.
- * Single-chapter fetch only (multi-chapter spans expand at the list layer).
+ * Single-chapter fetch only; multi-chapter spans stay one citation at the list layer.
  */
 export function parseReference(input: string): ParsedReference | null {
   const raw = input.trim().replace(/\s+/g, " ");

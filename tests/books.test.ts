@@ -29,6 +29,8 @@ describe("bookFromCanonical", () => {
     expect(bookFromCanonical("Galatians 2:20")).toBe("Galatians");
     expect(bookFromCanonical("1 John 1:1")).toBe("1 John");
     expect(bookFromCanonical("Song of Solomon 2:1")).toBe("Song of Solomon");
+    expect(bookFromCanonical("Nahum 1-3")).toBe("Nahum");
+    expect(bookFromCanonical("Nahum 1–3")).toBe("Nahum");
   });
 });
 
@@ -86,6 +88,7 @@ describe("isPoetryBook", () => {
     expect(isPoetryBook("Job 35")).toBe(true);
     expect(isPoetryBook("Job 36:16-33")).toBe(true);
     expect(isPoetryBook("Micah 4")).toBe(false);
+    expect(isPoetryBook("Nahum 1-3")).toBe(false);
     expect(isPoetryBook("Revelation 12")).toBe(false);
   });
 });

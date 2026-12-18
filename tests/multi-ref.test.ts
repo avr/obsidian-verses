@@ -39,25 +39,58 @@ describe("parseReferenceList", () => {
     expect(r.refs).toHaveLength(3);
   });
 
-  it("expands chapter ranges and keeps verse cites", () => {
+  it("keeps chapter ranges as one citation and keeps verse cites", () => {
     const r = parseReferenceList(
       "Genesis 1-2, Psalm 1, Matthew 1:1-17, Acts 1:1-11",
     );
     expect(r.errors).toEqual([]);
     expect(r.refs).toEqual([
-      "Genesis 1",
-      "Genesis 2",
+      "Genesis 1-2",
       "Psalm 1",
       "Matthew 1:1-17",
       "Acts 1:1-11",
     ]);
   });
 
-  it("does not misparse Genesis 1-2 as Genesis 1:2", () => {
+  it("does not misparse Genesis 1-2 as Genesis 1:2 or two refs", () => {
     const r = parseReferenceList("Genesis 1-2");
     expect(r.errors).toEqual([]);
-    expect(r.refs).toEqual(["Genesis 1", "Genesis 2"]);
+    expect(r.refs).toEqual(["Genesis 1-2"]);
     expect(r.refs).not.toContain("Genesis 1:2");
+    expect(r.refs).not.toContain("Genesis 1");
+    expect(r.refs).not.toContain("Genesis 2");
+  });
+
+  it("keeps Nahum 1-3 (hyphen / en / em) as one list token", () => {
+    expect(parseReferenceList("Nahum 1-3").refs).toEqual(["Nahum 1-3"]);
+    expect(parseReferenceList("Nahum 1–3").refs).toEqual(["Nahum 1-3"]);
+    expect(parseReferenceList("Nahum 1—3").refs).toEqual(["Nahum 1-3"]);
+    const day = parseReferenceList(
+      "John 19:17-27, Revelation 14, Job 36:16-33, Nahum 1-3",
+    );
+    expect(day.errors).toEqual([]);
+    expect(day.refs).toEqual([
+      "John 19:17-27",
+      "Revelation 14",
+      "Job 36:16-33",
+      "Nahum 1-3",
+    ]);
+  });
+
+  it("does not split chapter ranges on hyphen when commas separate refs", () => {
+    expect(splitReferenceList("Nahum 1-3, Psalm 1")).toEqual([
+      "Nahum 1-3",
+      "Psalm 1",
+    ]);
+  });
+
+  it("names a chapter-range PDF as the full citation slug", () => {
+    expect(separatePdfStem({ title: "Nahum 1-3" })).toBe("Nahum-1-3");
+    expect(
+      togetherPdfStem({
+        titles: ["John 19:17-27", "Nahum 1-3"],
+      }),
+    ).toBe("John-19-17-27_Nahum-1-3");
   });
 
   it("reports bad pieces and keeps good ones", () => {
