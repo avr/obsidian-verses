@@ -2,6 +2,7 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildVerseSlidePdf, buildVerseSlidePdfDetailed } from "../src/pdf/slide";
 import { DEFAULT_SLIDE_STYLE } from "../src/pdf/style";
+import { combineChapterRangeBodies } from "../src/util/reference";
 
 /** Decode pdf-lib FlateDecode hex `<…> Tj` strings (WinAnsi). */
 function pdfDrawnText(bytes: Uint8Array): string {
@@ -113,6 +114,42 @@ describe("buildVerseSlidePdf", () => {
       style: { ...DEFAULT_SLIDE_STYLE, autoFit: true, showCopyright: false },
     });
     expect(withoutFit.bodySize).toBeGreaterThanOrEqual(withFit.bodySize);
+  });
+
+  it("includes every chapter when shapedLines cover only one of them", async () => {
+    // Regression: 0.3.21 used shapedLines whenever *any* chapter had them,
+    // so a poetry-fidelity hit on Nahum 3 alone dropped chapters 1–2.
+    const combined = combineChapterRangeBodies([
+      {
+        passage:
+          "[1] An oracle concerning Nineveh. The book of the vision of Nahum of Elkosh. [2] The LORD is a jealous and avenging God with enough words to wrap.",
+      },
+      {
+        passage:
+          "[1] The scatterer has come up against you. Man the ramparts; watch the road; dress for battle with enough words.",
+      },
+      {
+        passage:
+          "[1] Woe to the bloody city, all full of lies and plunder with enough words to wrap across the slide.",
+        shapedLines: [
+          {
+            text: "[1] Woe to the bloody city, all full of lies and plunder with enough words to wrap across the slide.",
+            indent: 0,
+          },
+        ],
+      },
+    ]);
+    const result = await buildVerseSlidePdfDetailed({
+      canonical: "Nahum 1-3",
+      passage: combined.passage,
+      shapedLines: combined.shapedLines,
+      style: { ...DEFAULT_SLIDE_STYLE, autoFit: true },
+    });
+    const drawn = pdfDrawnText(result.bytes);
+    expect(drawn).toMatch(/NAHUM 1-3/);
+    expect(drawn).toContain("An oracle concerning Nineveh");
+    expect(drawn).toContain("The scatterer has come up");
+    expect(drawn).toContain("Woe to the bloody city");
   });
 
   it("builds one continuous PDF titled for a chapter range", async () => {

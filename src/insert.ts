@@ -25,9 +25,9 @@ import {
 } from "./util/multi-ref";
 import {
   chapterRangeTitle,
+  combineChapterRangeBodies,
   expandChapterRange,
   extractVerseRange,
-  joinChapterPassages,
   MAX_CHAPTER_RANGE,
   parseChapterRange,
   parseReference,
@@ -309,11 +309,14 @@ async function prepareChapterRangeSlide(
     ...range,
     book,
   });
-  const passage = joinChapterPassages(parts.map((p) => p.slide.passage));
-  const anyShaped = parts.some((p) => (p.slide.shapedLines?.length ?? 0) > 0);
-  const shapedLines = anyShaped
-    ? parts.flatMap((p) => p.slide.shapedLines ?? [])
-    : undefined;
+  // Prefer shapedLines only when every chapter has them; otherwise the PDF
+  // layout uses shapedLines instead of passage and drops unshaped chapters.
+  const combined = combineChapterRangeBodies(
+    parts.map((p) => ({
+      passage: p.slide.passage,
+      shapedLines: p.slide.shapedLines,
+    })),
+  );
 
   return {
     query,
@@ -321,10 +324,10 @@ async function prepareChapterRangeSlide(
     slide: {
       query,
       canonical: title,
-      passage,
+      passage: combined.passage,
       footnotes: [],
       crossrefs: [],
-      shapedLines,
+      shapedLines: combined.shapedLines,
       fetchedAt: parts[0]!.chapter.fetchedAt,
     },
     parsed: parts[0]!.parsed,
