@@ -1,14 +1,18 @@
-import { Notice, Plugin, TFile } from "obsidian";
+import { MarkdownView, Notice, Plugin, TFile } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
 import { insertScriptureBatch } from "./insert";
 import type { SlideStyle } from "./pdf/style";
 import {
   DEFAULT_SECRET_ID,
   normalizeSettings,
+  recordRecentReference,
   type ScriptureInsertSettings,
 } from "./settings";
 import { isValidSecretId, toSecretId } from "./secrets";
-import type { BatchSlideMode } from "./util/multi-ref";
+import {
+  prefillReferenceFromSelection,
+  type BatchSlideMode,
+} from "./util/multi-ref";
 import { ReferenceModal } from "./ui/reference-modal";
 import { ScriptureInsertSettingTab } from "./ui/settings-tab";
 
@@ -93,6 +97,10 @@ export default class ObsidianVersesPlugin extends Plugin {
   }
 
   promptAndInsert(): void {
+    const editor =
+      this.app.workspace.activeEditor?.editor ??
+      this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+    const initial = prefillReferenceFromSelection(editor?.getSelection());
     new ReferenceModal(
       this.app,
       (result) => {
@@ -103,10 +111,11 @@ export default class ObsidianVersesPlugin extends Plugin {
           day: result.day,
         });
       },
-      "",
+      initial,
       {
         columns: this.settings.slideStyle.columns,
         batchMode: this.settings.batchSlideMode,
+        recentReferences: this.settings.recentReferences,
       },
     ).open();
   }
@@ -130,6 +139,11 @@ export default class ObsidianVersesPlugin extends Plugin {
       );
       const last = results[results.length - 1];
       if (last?.pdfPath) this.lastPdfPath = last.pdfPath;
+      this.settings.recentReferences = recordRecentReference(
+        this.settings.recentReferences,
+        reference,
+      );
+      await this.saveSettings();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       new Notice(msg);

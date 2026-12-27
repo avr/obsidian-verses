@@ -300,6 +300,7 @@ async function prepareChapterRangeSlide(
   // layout uses shapedLines instead of passage and drops unshaped chapters.
   const combined = combineChapterRangeBodies(
     parts.map((p) => ({
+      chapter: p.parsed.chapter,
       passage: p.slide.passage,
       shapedLines: p.slide.shapedLines,
     })),

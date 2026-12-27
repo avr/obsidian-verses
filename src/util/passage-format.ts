@@ -24,6 +24,14 @@ import { toLocalBibleRefVerseMarks } from "./verse-marks";
 export interface FormattedLine {
   text: string;
   indent: number;
+  /** Non-null on chapter boundary heading lines inside a chapter-range PDF. */
+  chapterHeading?: number;
+}
+
+const CHAPTER_MARKER_LINE_RE = /^\[\[CH:(\d+)\]\]$/;
+
+export function formatChapterMarker(chapter: number): string {
+  return `[[CH:${chapter}]]`;
 }
 
 const MAX_INDENT_LEVEL = 2;
@@ -65,6 +73,11 @@ export function linesForBiblical(raw: string): FormattedLine[] {
       out.push({ text: "", indent: 0 });
       continue;
     }
+    const ch = CHAPTER_MARKER_LINE_RE.exec(trimmedEnd.trim());
+    if (ch) {
+      out.push({ text: "", indent: 0, chapterHeading: Number(ch[1]) });
+      continue;
+    }
     const m = trimmedEnd.match(/^([ \t]*)(.*)$/);
     const spaces = (m?.[1] ?? "").replace(/\t/g, "    ").length;
     const body = (m?.[2] ?? trimmedEnd).trimEnd();
@@ -77,6 +90,19 @@ export function linesForBiblical(raw: string): FormattedLine[] {
 }
 
 export function linesForVersePerLine(raw: string): FormattedLine[] {
+  const sections = splitByChapterMarkers(raw);
+  if (sections) {
+    const out: FormattedLine[] = [];
+    for (let i = 0; i < sections.length; i++) {
+      const sec = sections[i]!;
+      if (i > 0) out.push({ text: "", indent: 0 });
+      if (sec.chapter != null) {
+        out.push({ text: "", indent: 0, chapterHeading: sec.chapter });
+      }
+      if (sec.body.trim()) out.push(...linesForVersePerLine(sec.body));
+    }
+    return collapseExtraBlanks(out);
+  }
   const normalized = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const parts = normalized
     .split(/(?=\[\d+\])/)
@@ -92,6 +118,19 @@ export function linesForVersePerLine(raw: string): FormattedLine[] {
 }
 
 export function linesForParagraph(raw: string): FormattedLine[] {
+  const sections = splitByChapterMarkers(raw);
+  if (sections) {
+    const out: FormattedLine[] = [];
+    for (let i = 0; i < sections.length; i++) {
+      const sec = sections[i]!;
+      if (i > 0) out.push({ text: "", indent: 0 });
+      if (sec.chapter != null) {
+        out.push({ text: "", indent: 0, chapterHeading: sec.chapter });
+      }
+      if (sec.body.trim()) out.push(...linesForParagraph(sec.body));
+    }
+    return collapseExtraBlanks(out);
+  }
   const text = raw
     .replace(/\r\n/g, "\n")
     .split(/\n+/)
@@ -99,6 +138,37 @@ export function linesForParagraph(raw: string): FormattedLine[] {
     .filter(Boolean)
     .join(" ");
   return text ? [{ text, indent: 0 }] : [{ text: "", indent: 0 }];
+}
+
+function splitByChapterMarkers(
+  raw: string,
+): Array<{ chapter?: number; body: string }> | null {
+  const normalized = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (!/^\[\[CH:\d+\]\]$/m.test(normalized)) return null;
+  const sections: Array<{ chapter?: number; body: string }> = [];
+  let current: { chapter?: number; lines: string[] } | null = null;
+  for (const line of normalized.split("\n")) {
+    const m = CHAPTER_MARKER_LINE_RE.exec(line.trim());
+    if (m) {
+      if (current) {
+        sections.push({
+          chapter: current.chapter,
+          body: current.lines.join("\n"),
+        });
+      }
+      current = { chapter: Number(m[1]), lines: [] };
+      continue;
+    }
+    if (!current) current = { lines: [] };
+    current.lines.push(line);
+  }
+  if (current) {
+    sections.push({
+      chapter: current.chapter,
+      body: current.lines.join("\n"),
+    });
+  }
+  return sections;
 }
 
 export type BodyLayoutMode = "biblical" | "verse-per-line" | "paragraph";
@@ -116,7 +186,7 @@ function collapseExtraBlanks(lines: FormattedLine[]): FormattedLine[] {
   const out: FormattedLine[] = [];
   let blankRun = 0;
   for (const line of lines) {
-    if (line.text === "") {
+    if (line.text === "" && line.chapterHeading == null) {
       blankRun += 1;
       if (blankRun === 1) out.push(line);
       continue;
@@ -124,8 +194,16 @@ function collapseExtraBlanks(lines: FormattedLine[]): FormattedLine[] {
     blankRun = 0;
     out.push(line);
   }
-  while (out.length && out[0]!.text === "") out.shift();
-  while (out.length && out[out.length - 1]!.text === "") out.pop();
+  while (out.length && out[0]!.text === "" && out[0]!.chapterHeading == null) {
+    out.shift();
+  }
+  while (
+    out.length &&
+    out[out.length - 1]!.text === "" &&
+    out[out.length - 1]!.chapterHeading == null
+  ) {
+    out.pop();
+  }
   return out;
 }
 

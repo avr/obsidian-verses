@@ -40,6 +40,28 @@
   background: var(--background-modifier-hover);
 }
 
+.vs-recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em;
+  margin: 0 0 0.75em;
+}
+
+.vs-recent-chip {
+  min-height: 2em;
+  padding: 0.2em 0.6em;
+  font-size: 0.85em;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
+
+.vs-recent-chip:active {
+  background: var(--background-modifier-hover);
+}
+
 .vs-settings-status {
   font-size: 0.85em;
   opacity: 0.85;

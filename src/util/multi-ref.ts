@@ -81,6 +81,20 @@ export function normalizeBatchSlideMode(
 }
 
 /**
+ * Return cleaned editor selection for ReferenceModal prefill when the whole
+ * selection parses cleanly as one or more Bible references; otherwise "".
+ */
+export function prefillReferenceFromSelection(
+  selection: string | null | undefined,
+): string {
+  if (!selection) return "";
+  const cleaned = selection.trim().replace(/\s+/g, " ");
+  if (!cleaned || cleaned.length > 200) return "";
+  const parsed = parseReferenceList(cleaned);
+  return parsed.refs.length > 0 && parsed.errors.length === 0 ? cleaned : "";
+}
+
+/**
  * Normalize a freeform Plan day value (`002`, `234`, `01-01`, `10-15`).
  * Empty → null. Strips path separators so day stays one filename segment.
  */

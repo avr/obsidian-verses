@@ -8,7 +8,6 @@ import {
   normalizePlanDay,
   type BatchSlideMode,
 } from "../util/multi-ref";
-import { REFERENCE_INPUT_HELP } from "../util/reference";
 import { ConfirmModal } from "./confirm-modal";
 
 export type ReferenceSubmitMode = "insert" | "regenerate";
@@ -29,6 +28,7 @@ export interface ReferenceModalResult {
 export interface ReferenceModalDefaults {
   columns: SlideColumns;
   batchMode: BatchSlideMode;
+  recentReferences?: string[];
 }
 
 export class ReferenceModal extends Modal {
@@ -38,6 +38,7 @@ export class ReferenceModal extends Modal {
   private columns: SlideColumns;
   private batchMode: BatchSlideMode;
   private dayText = "";
+  private readonly recentReferences: string[];
 
   constructor(
     app: App,
@@ -46,12 +47,14 @@ export class ReferenceModal extends Modal {
     defaults: ReferenceModalDefaults = {
       columns: 1,
       batchMode: "separate",
+      recentReferences: [],
     },
   ) {
     super(app);
     this.value = initial;
     this.columns = normalizeColumns(defaults.columns);
     this.batchMode = normalizeBatchSlideMode(defaults.batchMode);
+    this.recentReferences = defaults.recentReferences ?? [];
   }
 
   onOpen(): void {
@@ -79,7 +82,10 @@ export class ReferenceModal extends Modal {
             this.submit("insert");
           }
         });
-        window.setTimeout(() => text.inputEl.focus(), 20);
+        window.setTimeout(() => {
+          text.inputEl.focus();
+          if (this.value) text.inputEl.select();
+        }, 20);
       });
 
     const chips = contentEl.createDiv({ cls: "vs-ref-chips" });
@@ -92,6 +98,30 @@ export class ReferenceModal extends Modal {
     this.addChip(chips, " ", "Space");
     this.addChip(chips, "; ", "Semicolon");
     this.addChip(chips, ", ", "Comma");
+
+    if (this.recentReferences.length > 0) {
+      const recents = contentEl.createDiv({ cls: "vs-recent-chips" });
+      recents.createEl("span", {
+        cls: "vs-ref-chips-label",
+        text: "Recent:",
+      });
+      for (const ref of this.recentReferences) {
+        const btn = recents.createEl("button", {
+          cls: "vs-recent-chip",
+          text: ref,
+          attr: { type: "button", "aria-label": `Use recent reference ${ref}` },
+        });
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          this.value = ref;
+          if (this.inputEl) {
+            this.inputEl.value = ref;
+            this.inputEl.focus();
+            this.inputEl.setSelectionRange(ref.length, ref.length);
+          }
+        });
+      }
+    }
 
     new Setting(contentEl)
       .setName("Slides")
@@ -140,15 +170,7 @@ export class ReferenceModal extends Modal {
 
     contentEl.createEl("p", {
       cls: "vs-hint",
-      text: REFERENCE_INPUT_HELP,
-    });
-    contentEl.createEl("p", {
-      cls: "vs-hint",
-      text: "Multi-ref: comma or semicolon between citations. Plan day → {subfolder}/{day}.pdf; blank Plan day keeps citation naming in the PDF folder.",
-    });
-    contentEl.createEl("p", {
-      cls: "vs-hint",
-      text: "Insert writes a new PDF if one already exists (−2, −3, …; prior markup safe). Regenerate replaces the original PDF — use after changing slide settings.",
+      text: "Insert creates a new version (-2, -3…) if the PDF exists; Regenerate overwrites the original.",
     });
 
     new Setting(contentEl)

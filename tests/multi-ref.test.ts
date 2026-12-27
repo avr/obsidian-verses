@@ -4,12 +4,17 @@ import {
   normalizePlanDay,
   parseReferenceList,
   planDayPdfStem,
+  prefillReferenceFromSelection,
   resolvePdfFolder,
   separatePdfStem,
   splitReferenceList,
   togetherPdfStem,
 } from "../src/util/multi-ref";
-import { normalizeSettings } from "../src/settings";
+import {
+  MAX_RECENT_REFERENCES,
+  normalizeSettings,
+  recordRecentReference,
+} from "../src/settings";
 
 describe("splitReferenceList", () => {
   it("splits on commas and semicolons", () => {
@@ -214,5 +219,40 @@ describe("normalizeBatchSlideMode", () => {
     expect(normalizeBatchSlideMode(undefined)).toBe("separate");
     expect(normalizeBatchSlideMode("together")).toBe("together");
     expect(normalizeBatchSlideMode("other")).toBe("separate");
+  });
+});
+
+describe("prefillReferenceFromSelection", () => {
+  it("returns cleaned valid single refs and lists", () => {
+    expect(prefillReferenceFromSelection("  Romans 8:1-4 \n")).toBe(
+      "Romans 8:1-4",
+    );
+    expect(
+      prefillReferenceFromSelection("Nahum 1-3,\n  Psalm 1; Jude 24"),
+    ).toBe("Nahum 1-3, Psalm 1; Jude 24");
+  });
+
+  it("returns empty string for non-reference selections or mixed invalid text", () => {
+    expect(prefillReferenceFromSelection("")).toBe("");
+    expect(prefillReferenceFromSelection(null)).toBe("");
+    expect(prefillReferenceFromSelection("Today's sermon notes")).toBe("");
+    expect(prefillReferenceFromSelection("Romans 8:1-4, not a ref")).toBe("");
+    expect(prefillReferenceFromSelection("Romans 8:1-4 ".repeat(25))).toBe("");
+  });
+});
+
+describe("recordRecentReference", () => {
+  it("deduplicates case-insensitively, moves latest to front, and caps length", () => {
+    let list: string[] = [];
+    list = recordRecentReference(list, "Romans 8:1-4");
+    list = recordRecentReference(list, "Psalm 23");
+    list = recordRecentReference(list, "romans 8:1-4");
+    expect(list).toEqual(["romans 8:1-4", "Psalm 23"]);
+
+    for (let i = 1; i <= 12; i++) {
+      list = recordRecentReference(list, `Psalm ${i}`);
+    }
+    expect(list).toHaveLength(MAX_RECENT_REFERENCES);
+    expect(list[0]).toBe("Psalm 12");
   });
 });

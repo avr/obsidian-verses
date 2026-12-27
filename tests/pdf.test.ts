@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import {
   buildVerseSlidePdf,
@@ -252,5 +253,81 @@ describe("buildVerseSlidePdf", () => {
     expect(String.fromCharCode(...darkPdf.slice(0, 5))).toBe("%PDF-");
     expect(pdfDrawnText(darkPdf)).toContain("ROMANS 8:1-2");
     expect(pdfDrawnText(darkPdf)).toContain("Crossway");
+  });
+
+  it("supports portrait orientation and note-margin presets", async () => {
+    const passage =
+      "[1] There is therefore now no condemnation for those who are in Christ Jesus. [2] For the law of the Spirit of life has set you free in Christ Jesus from the law of sin and death.";
+    const portrait = await buildVerseSlidePdfDetailed({
+      canonical: "Romans 8:1-2",
+      passage,
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        orientation: "portrait",
+        marginPreset: "notes-right",
+      },
+    });
+    const doc = await PDFDocument.load(portrait.bytes);
+    const page = doc.getPage(0);
+    expect(page.getWidth()).toBe(612);
+    expect(page.getHeight()).toBe(792);
+    expect(portrait.bodySize).toBeGreaterThanOrEqual(12);
+
+    const halfNotes = await buildVerseSlidePdfDetailed({
+      canonical: "Romans 8:1-2",
+      passage,
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        orientation: "landscape",
+        marginPreset: "half-notes",
+      },
+    });
+    const halfDoc = await PDFDocument.load(halfNotes.bytes);
+    expect(halfDoc.getPage(0).getWidth()).toBe(792);
+    expect(halfDoc.getPage(0).getHeight()).toBe(612);
+    expect(pdfDrawnText(halfNotes.bytes)).toContain("ROMANS 8:1-2");
+  });
+
+  it("draws chapter headings inside chapter-range PDFs across all body layouts", async () => {
+    const combined = combineChapterRangeBodies([
+      { chapter: 1, passage: "[1] An oracle concerning Nineveh." },
+      { chapter: 2, passage: "[1] The scatterer has come up against you." },
+      { chapter: 3, passage: "[1] Woe to the bloody city." },
+    ]);
+    for (const bodyLayout of ["biblical", "verse-per-line", "paragraph"] as const) {
+      const res = await buildVerseSlidePdfDetailed({
+        canonical: "Nahum 1-3",
+        passage: combined.passage,
+        shapedLines: combined.shapedLines,
+        style: { ...DEFAULT_SLIDE_STYLE, bodyLayout },
+      });
+      const drawn = pdfDrawnText(res.bytes);
+      expect(drawn).toContain("Chapter 1");
+      expect(drawn).toContain("Chapter 2");
+      expect(drawn).toContain("Chapter 3");
+      expect(drawn).not.toContain("[[CH:");
+    }
+
+    const shapedCombined = combineChapterRangeBodies([
+      {
+        chapter: 1,
+        passage: "[1] ch1",
+        shapedLines: [{ text: "[1] ch1", indent: 0 }],
+      },
+      {
+        chapter: 2,
+        passage: "[1] ch2",
+        shapedLines: [{ text: "[1] ch2", indent: 1 }],
+      },
+    ]);
+    const shapedRes = await buildVerseSlidePdfDetailed({
+      canonical: "Nahum 1-2",
+      passage: shapedCombined.passage,
+      shapedLines: shapedCombined.shapedLines,
+      style: { ...DEFAULT_SLIDE_STYLE },
+    });
+    const shapedDrawn = pdfDrawnText(shapedRes.bytes);
+    expect(shapedDrawn).toContain("Chapter 1");
+    expect(shapedDrawn).toContain("Chapter 2");
   });
 });

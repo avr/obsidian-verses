@@ -4,6 +4,14 @@ export type SlideFontFamily = "serif" | "sans";
 export type SlideBodyLayout = "verse-per-line" | "paragraph" | "biblical";
 /** Bible-style columns on the citation PDF (1 default). */
 export type SlideColumns = 1 | 2 | 3;
+export type SlideOrientation = "landscape" | "portrait";
+/**
+ * Right-hand handwriting room on the PDF (for FineNotes Apple Pencil notes):
+ * - standard: symmetrical margins (full page width for scripture)
+ * - notes-right: ~35% right margin separated by a subtle guide rule
+ * - half-notes: 50% right half reserved for handwriting notes
+ */
+export type SlideMarginPreset = "standard" | "notes-right" | "half-notes";
 
 export interface SlideStyle {
   /** Grow/shrink body text targeting readable CPL (default on). */
@@ -14,6 +22,10 @@ export interface SlideStyle {
   bodyLayout: SlideBodyLayout;
   /** Column count for body text (1–3). */
   columns: SlideColumns;
+  /** Page orientation (landscape default). */
+  orientation: SlideOrientation;
+  /** Right-hand note-taking space preset (standard default). */
+  marginPreset: SlideMarginPreset;
   /**
    * Draw the Crossway ESV copyright footer on citation PDFs (default on).
    * Off reclaims footer space for body text; chapter Markdown still attributes.
@@ -30,6 +42,8 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
   titleAllCaps: true,
   bodyLayout: "biblical",
   columns: 1,
+  orientation: "landscape",
+  marginPreset: "standard",
   showCopyright: true,
   backgroundColor: "#f7f4ef",
   textColor: "#1a1a1a",
@@ -72,6 +86,15 @@ export function normalizeColumns(value: unknown): SlideColumns {
   return 1;
 }
 
+export function normalizeOrientation(value: unknown): SlideOrientation {
+  return value === "portrait" ? "portrait" : "landscape";
+}
+
+export function normalizeMarginPreset(value: unknown): SlideMarginPreset {
+  if (value === "notes-right" || value === "half-notes") return value;
+  return "standard";
+}
+
 export function normalizeSlideStyle(
   partial?: Partial<SlideStyle> | null,
 ): SlideStyle {
@@ -85,6 +108,8 @@ export function normalizeSlideStyle(
     s.bodyLayout = "biblical";
   }
   s.columns = normalizeColumns(s.columns);
+  s.orientation = normalizeOrientation(s.orientation);
+  s.marginPreset = normalizeMarginPreset(s.marginPreset);
   if (typeof s.autoFit !== "boolean") s.autoFit = true;
   if (typeof s.titleAllCaps !== "boolean") s.titleAllCaps = true;
   if (typeof s.showCopyright !== "boolean") s.showCopyright = true;

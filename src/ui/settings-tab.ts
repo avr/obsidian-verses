@@ -292,6 +292,40 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Page orientation")
+      .setDesc("Landscape (default) or Portrait letter for FineNotes pages.")
+      .addDropdown((d) =>
+        d
+          .addOption("landscape", "Landscape")
+          .addOption("portrait", "Portrait")
+          .setValue(this.plugin.settings.slideStyle.orientation ?? "landscape")
+          .onChange(async (v) => {
+            this.plugin.settings.slideStyle.orientation =
+              v === "portrait" ? "portrait" : "landscape";
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Note margin")
+      .setDesc(
+        "Reserve open right-hand space for FineNotes Apple Pencil notes, separated by a subtle guide rule.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("standard", "Standard (full width)")
+          .addOption("notes-right", "Wide right margin (35% notes)")
+          .addOption("half-notes", "Half-page notes (50% notes)")
+          .setValue(this.plugin.settings.slideStyle.marginPreset ?? "standard")
+          .onChange(async (v) => {
+            if (v === "notes-right" || v === "half-notes" || v === "standard") {
+              this.plugin.settings.slideStyle.marginPreset = v;
+              await this.plugin.saveSettings();
+            }
+          }),
+      );
+
+    new Setting(containerEl)
       .setName("Show ESV copyright on PDF")
       .setDesc(
         "On by default: Crossway attribution footer on citation PDFs. Off hides the footer and reclaims that space for verse text (Regenerate / new Insert). Chapter Markdown still includes attribution.",

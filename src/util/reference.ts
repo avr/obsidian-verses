@@ -1,4 +1,5 @@
 import { bookFromCanonical, isSingleChapterBook, resolveBookName } from "./books";
+import { formatChapterMarker, type FormattedLine } from "./passage-format";
 
 export interface ParsedReference {
   raw: string;
@@ -116,23 +117,41 @@ export function joinChapterPassages(passages: string[]): string {
  * only the shaped chapter(s) (e.g. title "Nahum 1-3" but body = Nahum 3).
  */
 export function combineChapterRangeBodies(
-  parts: Array<{ passage: string; shapedLines?: { text: string; indent: number }[] }>,
+  parts: Array<{
+    chapter?: number;
+    passage: string;
+    shapedLines?: FormattedLine[];
+  }>,
 ): {
   passage: string;
-  shapedLines?: { text: string; indent: number }[];
+  shapedLines?: FormattedLine[];
 } {
-  const passage = joinChapterPassages(parts.map((p) => p.passage));
   if (parts.length === 0) return { passage: "" };
+  const labelChapters =
+    parts.length > 1 && parts.every((p) => p.chapter != null && p.chapter > 0);
+  const passage = joinChapterPassages(
+    parts.map((p) => {
+      const body = p.passage.trim();
+      if (!body) return "";
+      return labelChapters && p.chapter != null
+        ? `${formatChapterMarker(p.chapter)}\n${body}`
+        : body;
+    }),
+  );
 
   const allShaped = parts.every((p) => (p.shapedLines?.length ?? 0) > 0);
   if (!allShaped) {
     return { passage, shapedLines: undefined };
   }
 
-  const shapedLines: { text: string; indent: number }[] = [];
+  const shapedLines: FormattedLine[] = [];
   for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
     if (i > 0) shapedLines.push({ text: "", indent: 0 });
-    shapedLines.push(...parts[i]!.shapedLines!);
+    if (labelChapters && part.chapter != null) {
+      shapedLines.push({ text: "", indent: 0, chapterHeading: part.chapter });
+    }
+    shapedLines.push(...part.shapedLines!);
   }
   return { passage, shapedLines };
 }

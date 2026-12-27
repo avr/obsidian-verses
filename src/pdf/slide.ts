@@ -25,6 +25,7 @@ import {
   LINE_GAP,
   normalizeSlideStyle,
   parseHexColor,
+  type SlideMarginPreset,
   type SlideStyle,
 } from "./style";
 
@@ -94,6 +95,16 @@ export async function buildVerseSlidePdf(
   return result.bytes;
 }
 
+/** Right margin width for the active note-space preset. */
+export function rightMarginForPreset(
+  pageWidth: number,
+  preset: SlideMarginPreset,
+): number {
+  if (preset === "notes-right") return Math.round(pageWidth * 0.35);
+  if (preset === "half-notes") return Math.round(pageWidth * 0.5);
+  return MARGIN_X;
+}
+
 export async function buildVerseSlidePdfDetailed(
   input: SlidePdfInput,
 ): Promise<SlidePdfResult> {
@@ -103,9 +114,12 @@ export async function buildVerseSlidePdfDetailed(
     ? MARGIN_BOTTOM_WITH_FOOTER
     : MARGIN_BOTTOM_NO_FOOTER;
   const footerReserve = showCopyright ? FOOTER_RESERVE : 0;
-  const landscape = input.landscape !== false;
+  const landscape = input.landscape ?? style.orientation !== "portrait";
   const width = landscape ? PAGE_W : PAGE_H;
   const height = landscape ? PAGE_H : PAGE_W;
+  const marginRight = rightMarginForPreset(width, style.marginPreset);
+  const noteDividerX =
+    style.marginPreset === "standard" ? null : width - marginRight + 16;
 
   const doc = await PDFDocument.create();
   const isSans = style.fontFamily === "sans";
@@ -125,6 +139,7 @@ export async function buildVerseSlidePdfDetailed(
     width,
     height,
     marginX: MARGIN_X,
+    marginRight,
     marginTop: MARGIN_TOP,
     marginBottom,
     footerReserve,
@@ -153,7 +168,7 @@ export async function buildVerseSlidePdfDetailed(
   let title = sanitizePdfText(input.canonical);
   if (style.titleAllCaps) title = title.toUpperCase();
 
-  const contentWidth = width - MARGIN_X * 2;
+  const contentWidth = width - MARGIN_X - marginRight;
   const lineHeight = plan.bodySize * LINE_GAP;
   const titleSize = FIXED_TITLE_SIZE;
   const columns = plan.columns;
@@ -179,6 +194,7 @@ export async function buildVerseSlidePdfDetailed(
       maxWidth: contentWidth,
       showCopyright,
       marginBottom,
+      noteDividerX,
     });
 
     const ruleY = height - MARGIN_TOP - titleSize - 14;
@@ -207,7 +223,8 @@ export async function buildVerseSlidePdfDetailed(
         if (
           line.text !== "" ||
           (line.runs?.length ?? 0) > 0 ||
-          line.hangingVerse != null
+          line.hangingVerse != null ||
+          line.chapterHeading != null
         ) {
           drawBodyLine({
             page,
@@ -216,6 +233,7 @@ export async function buildVerseSlidePdfDetailed(
             baseline: y - plan.bodySize,
             bodySize: plan.bodySize,
             bodyFont,
+            titleFont,
             inkRgb,
             verseRgb,
           });
@@ -247,9 +265,26 @@ function drawBodyLine(opts: {
   baseline: number;
   bodySize: number;
   bodyFont: PDFFont;
+  titleFont: PDFFont;
   inkRgb: ReturnType<typeof rgb>;
   verseRgb: ReturnType<typeof rgb>;
 }): void {
+  const gutter =
+    opts.line.gutterPx ??
+    (opts.line.hangingVerse != null ? VERSE_GUTTER_PX : 0);
+
+  if (opts.line.chapterHeading != null) {
+    const label = opts.line.text || `Chapter ${opts.line.chapterHeading}`;
+    opts.page.drawText(label, {
+      x: opts.colX + gutter,
+      y: opts.baseline,
+      size: Math.max(10, opts.bodySize * 0.95),
+      font: opts.titleFont,
+      color: opts.inkRgb,
+    });
+    return;
+  }
+
   const runs: TextRun[] =
     opts.line.runs?.length
       ? opts.line.runs
@@ -257,9 +292,6 @@ function drawBodyLine(opts: {
   const verseSize = opts.bodySize * VERSE_SIZE_RATIO;
   const verseLift = opts.bodySize * VERSE_LIFT_RATIO;
   const verseGap = opts.bodySize * VERSE_GAP_RATIO;
-  const gutter =
-    opts.line.gutterPx ??
-    (opts.line.hangingVerse != null ? VERSE_GUTTER_PX : 0);
   const textOrigin = opts.colX + gutter + opts.line.indentPx;
 
   if (opts.line.hangingVerse != null && gutter > 0) {
@@ -320,6 +352,7 @@ function drawPageChrome(opts: {
   maxWidth: number;
   showCopyright: boolean;
   marginBottom: number;
+  noteDividerX: number | null;
 }): void {
   const { page, width, height } = opts;
   page.drawRectangle({
@@ -346,6 +379,15 @@ function drawPageChrome(opts: {
     color: opts.ruleRgb,
   });
 
+  if (opts.noteDividerX != null) {
+    page.drawLine({
+      start: { x: opts.noteDividerX, y: MARGIN_BOTTOM_NO_FOOTER },
+      end: { x: opts.noteDividerX, y: ruleY - 12 },
+      thickness: 0.75,
+      color: opts.ruleRgb,
+    });
+  }
+
   if (!opts.showCopyright) return;
 
   const footerLines = wrapText(
@@ -357,7 +399,7 @@ function drawPageChrome(opts: {
   const footerTop = opts.marginBottom - 8;
   page.drawLine({
     start: { x: MARGIN_X, y: footerTop + 18 },
-    end: { x: width - MARGIN_X, y: footerTop + 18 },
+    end: { x: MARGIN_X + opts.maxWidth, y: footerTop + 18 },
     thickness: 0.75,
     color: opts.ruleRgb,
   });

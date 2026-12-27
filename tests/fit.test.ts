@@ -206,12 +206,37 @@ describe("slide style defaults", () => {
     expect(s.slideStyle.titleAllCaps).toBe(true);
     expect(s.slideStyle.bodyLayout).toBe("biblical");
     expect(s.slideStyle.columns).toBe(1);
+    expect(s.slideStyle.orientation).toBe("landscape");
+    expect(s.slideStyle.marginPreset).toBe("standard");
     expect(s.slideStyle.showCopyright).toBe(true);
     expect(s.slideStyle.backgroundColor).toBe("#f7f4ef");
     expect(s.slideStyle.textColor).toBe("#1a1a1a");
+    expect(s.recentReferences).toEqual([]);
     expect(DEFAULT_SETTINGS.slideStyle.autoFit).toBe(true);
     expect(DEFAULT_SETTINGS.slideStyle.columns).toBe(1);
+    expect(DEFAULT_SETTINGS.slideStyle.orientation).toBe("landscape");
+    expect(DEFAULT_SETTINGS.slideStyle.marginPreset).toBe("standard");
     expect(DEFAULT_SETTINGS.slideStyle.showCopyright).toBe(true);
+  });
+
+  it("normalizes orientation and marginPreset", () => {
+    const valid = normalizeSettings({
+      slideStyle: {
+        orientation: "portrait",
+        marginPreset: "half-notes",
+      } as never,
+    });
+    expect(valid.slideStyle.orientation).toBe("portrait");
+    expect(valid.slideStyle.marginPreset).toBe("half-notes");
+
+    const invalid = normalizeSettings({
+      slideStyle: {
+        orientation: "diagonal",
+        marginPreset: "huge",
+      } as never,
+    });
+    expect(invalid.slideStyle.orientation).toBe("landscape");
+    expect(invalid.slideStyle.marginPreset).toBe("standard");
   });
 
   it("clamps invalid columns to 1", () => {
@@ -296,5 +321,31 @@ describe("planSlideFit columns", () => {
     expect(plan.pageCount).toBe(1);
     expect(plan.lines.some((l) => l.indentPx > 0)).toBe(true);
     expect(plan.fitted).toBe(true);
+  });
+
+  it("keeps readable type size on portrait pages with half-page note margin", () => {
+    const font = fakeFont(0.45);
+    const portraitHalfGeo: FitPageGeometry = {
+      width: 612,
+      height: 792,
+      marginX: 48,
+      marginRight: 306,
+      marginTop: 44,
+      marginBottom: 68,
+      footerReserve: 36,
+    };
+    const plan = planSlideFit({
+      passage: hebrews1Passage(),
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        autoFit: true,
+        orientation: "portrait",
+        marginPreset: "half-notes",
+      },
+      bodyFont: font,
+      geo: portraitHalfGeo,
+    });
+    expect(plan.columnWidth).toBe(258);
+    expect(plan.bodySize).toBeGreaterThanOrEqual(12);
   });
 });

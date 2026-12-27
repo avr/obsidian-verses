@@ -57,7 +57,11 @@ export interface ScriptureInsertSettings {
   poetryFidelity: boolean;
   /** LATB PDF appearance. */
   slideStyle: SlideStyle;
+  /** Most recently inserted references (newest first, shown as quick chips). */
+  recentReferences: string[];
 }
+
+export const MAX_RECENT_REFERENCES = 8;
 
 export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   esvSecretName: DEFAULT_SECRET_ID,
@@ -72,7 +76,21 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   memoryCacheSize: 24,
   poetryFidelity: false,
   slideStyle: { ...DEFAULT_SLIDE_STYLE },
+  recentReferences: [],
 };
+
+/** Add a reference to the front of recent history (case-insensitive dedup). */
+export function recordRecentReference(
+  current: readonly string[],
+  reference: string,
+  limit = MAX_RECENT_REFERENCES,
+): string[] {
+  const trimmed = reference.trim().replace(/\s+/g, " ");
+  if (!trimmed) return current.slice(0, limit);
+  const key = trimmed.toLowerCase();
+  const rest = current.filter((item) => item.trim().toLowerCase() !== key);
+  return [trimmed, ...rest].slice(0, Math.max(1, limit));
+}
 
 type LegacyPartial = Partial<ScriptureInsertSettings> & {
   /** Removed in 0.3.18 — migrated into planDaySubfolder when present. */
@@ -105,6 +123,12 @@ export function normalizeSettings(
   merged.slideStyle = normalizeSlideStyle(
     (raw.slideStyle ?? DEFAULT_SLIDE_STYLE) as Partial<SlideStyle>,
   );
+  const recentReferences = Array.isArray(raw.recentReferences)
+    ? raw.recentReferences
+        .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+        .map((r) => r.trim().replace(/\s+/g, " "))
+        .slice(0, MAX_RECENT_REFERENCES)
+    : [];
 
   const cleaned: ScriptureInsertSettings = {
     esvSecretName: merged.esvSecretName,
@@ -119,6 +143,7 @@ export function normalizeSettings(
     memoryCacheSize: merged.memoryCacheSize,
     poetryFidelity: merged.poetryFidelity,
     slideStyle: merged.slideStyle,
+    recentReferences,
   };
   return cleaned;
 }

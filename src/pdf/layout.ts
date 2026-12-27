@@ -31,6 +31,8 @@ export interface WrappedLine {
    * and all prose verses stay inline superscript runs.
    */
   hangingVerse?: number;
+  /** Chapter number drawn as a bold heading inside a chapter-range PDF. */
+  chapterHeading?: number;
 }
 
 /** Points of left inset per poetry indent level (modest — not raw ESV spaces). */
@@ -197,6 +199,7 @@ export function wrapPassageForPdf(
       opts.shapedLines.map((l) => ({
         text: sanitizePdfText(l.text),
         indent: l.indent,
+        chapterHeading: l.chapterHeading,
       }))
     : linesForLayout(sanitizePdfText(passage), layout);
   // Prose slides: drop leftover poetry spaces on verse starts after a quote
@@ -207,6 +210,17 @@ export function wrapPassageForPdf(
   const out: WrappedLine[] = [];
   const textMeasure = Math.max(40, maxWidth - gutterPx);
   for (const line of prepared) {
+    if (line.chapterHeading != null) {
+      const label = `Chapter ${line.chapterHeading}`;
+      out.push({
+        text: label,
+        runs: [{ kind: "text", text: label }],
+        indentPx: 0,
+        gutterPx,
+        chapterHeading: line.chapterHeading,
+      });
+      continue;
+    }
     if (line.text === "") {
       out.push({
         text: "",

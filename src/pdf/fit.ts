@@ -25,6 +25,8 @@ export interface FitPageGeometry {
   width: number;
   height: number;
   marginX: number;
+  /** Optional right margin override (note-space presets). Defaults to marginX. */
+  marginRight?: number;
   marginTop: number;
   marginBottom: number;
   /** Vertical space reserved under the body for footer + rule. */
@@ -86,7 +88,8 @@ export function columnMetrics(
   columns: number,
 ): ColumnMetrics {
   const cols = normalizeColumns(columns);
-  const contentWidth = Math.max(40, geo.width - geo.marginX * 2);
+  const marginRight = geo.marginRight ?? geo.marginX;
+  const contentWidth = Math.max(40, geo.width - geo.marginX - marginRight);
   const gap = cols > 1 ? COLUMN_GAP : 0;
   const columnWidth = Math.max(
     40,
@@ -94,6 +97,9 @@ export function columnMetrics(
   );
   return { columns: cols, gap, columnWidth, contentWidth };
 }
+
+/** Reference single-column content width on standard landscape letter (792 - 96). */
+const STANDARD_LANDSCAPE_CONTENT_WIDTH = 696;
 
 /**
  * Scale CPL targets for multi-column measures so 2-col stays Bible-readable
@@ -112,6 +118,31 @@ export function cplTargetsForColumns(columns: number): {
     target: Math.max(40, Math.round(TARGET_CPL / cols)),
     min: Math.max(32, Math.round(MIN_CPL / cols)),
     max: Math.max(55, Math.round(MAX_CPL / cols)),
+  };
+}
+
+/**
+ * Scale CPL targets proportionally to the actual column width so portrait
+ * pages and wide right-hand note margins keep readable type size instead of
+ * shrinking to chase 100 CPL in a narrow column.
+ */
+export function cplTargetsForMeasure(
+  columns: number,
+  columnWidth: number,
+): {
+  target: number;
+  min: number;
+  max: number;
+} {
+  const cols = normalizeColumns(columns);
+  const ratio = Math.min(1, Math.max(0.25, columnWidth / STANDARD_LANDSCAPE_CONTENT_WIDTH));
+  if (cols === 1 && ratio >= 0.98) {
+    return { target: TARGET_CPL, min: MIN_CPL, max: MAX_CPL };
+  }
+  return {
+    target: Math.max(34, Math.round(TARGET_CPL * ratio)),
+    min: Math.max(28, Math.round(MIN_CPL * ratio)),
+    max: Math.max(44, Math.round(MAX_CPL * ratio)),
   };
 }
 
@@ -137,7 +168,7 @@ export function bodySizeForTargetCpl(
   maxWidth: number,
   columns: number = 1,
 ): number {
-  const targets = cplTargetsForColumns(columns);
+  const targets = cplTargetsForMeasure(columns, maxWidth);
   let best = DEFAULT_BODY_SIZE;
   let bestScore = Number.POSITIVE_INFINITY;
   for (let size = MIN_BODY_SIZE; size <= MAX_BODY_SIZE + 1e-9; size += 0.5) {
@@ -168,7 +199,7 @@ export function planSlideFit(opts: {
   const cols = normalizeColumns(opts.style.columns);
   const metrics = columnMetrics(opts.geo, cols);
   const maxWidth = metrics.columnWidth;
-  const targets = cplTargetsForColumns(cols);
+  const targets = cplTargetsForMeasure(cols, maxWidth);
   const passage = stripMarkdownArtifacts(opts.passage);
   const hangingGutter = opts.hangingGutter === true;
 

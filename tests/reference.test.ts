@@ -292,6 +292,35 @@ describe("chapter ranges", () => {
     expect(all.passage).toContain("ch1");
     expect(all.passage).toContain("ch3");
   });
+
+  it("emits chapter markers when chapter numbers are provided", () => {
+    const labeled = combineChapterRangeBodies([
+      { chapter: 1, passage: "[1] First chapter." },
+      { chapter: 2, passage: "[1] Second chapter." },
+    ]);
+    expect(labeled.passage).toContain("[[CH:1]]\n[1] First chapter.");
+    expect(labeled.passage).toContain("[[CH:2]]\n[1] Second chapter.");
+
+    const shaped = combineChapterRangeBodies([
+      {
+        chapter: 1,
+        passage: "[1] ch1",
+        shapedLines: [{ text: "[1] ch1", indent: 0 }],
+      },
+      {
+        chapter: 2,
+        passage: "[1] ch2",
+        shapedLines: [{ text: "[1] ch2", indent: 0 }],
+      },
+    ]);
+    expect(shaped.shapedLines?.map((l) => l.chapterHeading ?? l.text)).toEqual([
+      1,
+      "[1] ch1",
+      "",
+      2,
+      "[1] ch2",
+    ]);
+  });
 });
 
 describe("chapterFilePath", () => {
