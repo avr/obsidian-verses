@@ -141,14 +141,22 @@ export function togetherPdfStem(opts: {
 
 /**
  * Stem for one separate-slide PDF.
- * Plan day set → day value; else citation slug.
+ * Single ref with Plan day → day value (`002.pdf`).
+ * Multi-ref separate batch with Plan day → `{day}-{citation-slug}` so siblings
+ * don't collide on Insert or overwrite each other on Regenerate.
+ * Without Plan day → citation slug.
  */
 export function separatePdfStem(opts: {
   title: string;
   day?: string | null;
+  multi?: boolean;
 }): string {
   const day = normalizePlanDay(opts.day);
-  if (day) return planDayPdfStem(day);
   const slug = slugifyReference(opts.title);
+  if (day) {
+    const dayStem = planDayPdfStem(day);
+    if (opts.multi && slug) return `${dayStem}-${slug}`.slice(0, 120);
+    return dayStem;
+  }
   return slug.slice(0, 120) || "verse";
 }

@@ -223,7 +223,8 @@ export async function insertScriptureBatch(
         pdfFolder,
         skipOpen: listed.refs.length > 1,
         skipNotice: listed.refs.length > 1,
-        stemFromTitle: (title) => separatePdfStem({ title, day }),
+        stemFromTitle: (title) =>
+          separatePdfStem({ title, day, multi: listed.refs.length > 1 }),
       }),
     );
   }
@@ -406,6 +407,7 @@ async function prepareSingleChapterSlide(
       chapter = await fetchEsvPassage({
         apiKey,
         query: fetchQuery,
+        fetchHtml: wantFidelity || settings.writeVerseNotes,
         poetryFidelity: wantFidelity,
       });
     } catch (e) {

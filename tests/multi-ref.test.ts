@@ -93,6 +93,12 @@ describe("parseReferenceList", () => {
     ).toBe("John-19-17-27_Nahum-1-3");
   });
 
+  it("keeps single-chapter book refs in a reading list", () => {
+    const r = parseReferenceList("Nahum 1-3, Jude 1-4, Philemon 6, 3 John");
+    expect(r.errors).toEqual([]);
+    expect(r.refs).toEqual(["Nahum 1-3", "Jude 1-4", "Philemon 6", "3 John"]);
+  });
+
   it("reports bad pieces and keeps good ones", () => {
     const r = parseReferenceList("John 3:16, not a ref, gal 2 20");
     expect(r.refs).toEqual(["John 3:16", "gal 2 20"]);
@@ -123,6 +129,12 @@ describe("naming", () => {
     expect(separatePdfStem({ title: "Romans 8:1-4", day: "002" })).toBe(
       "002",
     );
+    expect(
+      separatePdfStem({ title: "Nahum 1-3", day: "002", multi: true }),
+    ).toBe("002-Nahum-1-3");
+    expect(
+      separatePdfStem({ title: "Psalm 1", day: "002", multi: true }),
+    ).toBe("002-Psalm-1");
     expect(
       togetherPdfStem({
         titles: ["Genesis 1:1-5", "Romans 8:1-4"],

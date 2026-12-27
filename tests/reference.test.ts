@@ -95,6 +95,82 @@ describe("parseReference", () => {
     });
   });
 
+  it("parses single-chapter books (Jude, Philemon, Obadiah, 2 John, 3 John)", () => {
+    expect(parseReference("Jude 24")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      verseStart: 24,
+      verseEnd: 24,
+      chapterQuery: "Jude 1",
+      wholeChapter: false,
+    });
+    expect(parseReference("Jude 1-4")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      verseStart: 1,
+      verseEnd: 4,
+      chapterQuery: "Jude 1",
+    });
+    expect(parseReference("Philemon 4–7")).toMatchObject({
+      book: "Philemon",
+      chapter: 1,
+      verseStart: 4,
+      verseEnd: 7,
+      chapterQuery: "Philemon 1",
+    });
+    expect(parseReference("phlm 6")).toMatchObject({
+      book: "Philemon",
+      chapter: 1,
+      verseStart: 6,
+      verseEnd: 6,
+    });
+    expect(parseReference("Obadiah 1-4")).toMatchObject({
+      book: "Obadiah",
+      chapter: 1,
+      verseStart: 1,
+      verseEnd: 4,
+    });
+    expect(parseReference("2 John 8")).toMatchObject({
+      book: "2 John",
+      chapter: 1,
+      verseStart: 8,
+      verseEnd: 8,
+    });
+    expect(parseReference("3 John 2")).toMatchObject({
+      book: "3 John",
+      chapter: 1,
+      verseStart: 2,
+      verseEnd: 2,
+    });
+    expect(parseReference("Jude 1")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      wholeChapter: true,
+    });
+    expect(parseReference("Jude")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      wholeChapter: true,
+      chapterQuery: "Jude 1",
+    });
+    expect(parseReference("Jude 4 7")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      verseStart: 4,
+      verseEnd: 7,
+    });
+    expect(parseReference("Jude 1 4 7")).toMatchObject({
+      book: "Jude",
+      chapter: 1,
+      verseStart: 4,
+      verseEnd: 7,
+    });
+    expect(parseChapterRange("Jude 1-4")).toBeNull();
+    expect(parseChapterRange("Philemon 4-7")).toBeNull();
+    expect(parseReference("Jude 2:1")).toBeNull();
+    expect(parseReference("Jude 10-4")).toBeNull();
+  });
+
   it("rejects empty / garbage", () => {
     expect(parseReference("")).toBeNull();
     expect(parseReference("not a ref")).toBeNull();
@@ -312,5 +388,7 @@ describe("slideTitle", () => {
     expect(slideTitle(p, "Romans 8:1-4")).toBe("Romans 8:1-4");
     const c = parseReference("Psalm 23")!;
     expect(slideTitle(c, "Psalm 23")).toBe("Psalm 23");
+    expect(slideTitle(parseReference("Jude 24")!, "Jude")).toBe("Jude 1:24");
+    expect(slideTitle(parseReference("Jude 1-4")!, "Jude")).toBe("Jude 1:1-4");
   });
 });

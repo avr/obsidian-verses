@@ -329,7 +329,7 @@ export function resolveBookName(raw: string): string {
 /**
  * Book folder / display name from an ESV `canonical` string such as
  * `Galatians 2`, `Galatians 2:20`, `1 John 1:1`, `Song of Solomon 2:1`,
- * or a same-book chapter span `Nahum 1-3`.
+ * `Jude` (single-chapter book), or a same-book chapter span `Nahum 1-3`.
  */
 export function bookFromCanonical(canonical: string): string {
   const t = canonical.trim();
@@ -338,7 +338,9 @@ export function bookFromCanonical(canonical: string): string {
   const m = t.match(
     /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+\d+(?:(?:\s*:\s*\d+(?:\s*[-–—]\s*\d+)?)|(?:\s*[-–—]\s*\d+))?\s*$/,
   );
-  if (!m?.[1]) return "";
+  if (!m?.[1]) {
+    return isSingleChapterBook(t) ? resolveBookName(t) : "";
+  }
   return resolveBookName(m[1].trim());
 }
 
@@ -445,6 +447,12 @@ export const CHAPTER_COUNTS: Record<CanonicalBook, number> = {
   Jude: 1,
   Revelation: 22,
 };
+
+/** True for the five single-chapter books (Obadiah, Philemon, 2 John, 3 John, Jude). */
+export function isSingleChapterBook(book: string): boolean {
+  const resolved = resolveBookName(book);
+  return CHAPTER_COUNTS[resolved as CanonicalBook] === 1;
+}
 
 export function adjacentChapter(
   book: string,

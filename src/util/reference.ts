@@ -1,4 +1,4 @@
-import { bookFromCanonical, resolveBookName } from "./books";
+import { bookFromCanonical, isSingleChapterBook, resolveBookName } from "./books";
 
 export interface ParsedReference {
   raw: string;
@@ -61,7 +61,7 @@ export function parseChapterRange(input: string): ChapterRange | null {
   if (!m) return null;
 
   const book = resolveBookName(m[1] ?? "");
-  if (!book) return null;
+  if (!book || isSingleChapterBook(book)) return null;
 
   const tail = (m[2] ?? "").trim();
   if (!isChapterRangeTail(tail)) return null;
@@ -148,15 +148,32 @@ export function parseReference(input: string): ParsedReference | null {
   if (!raw) return null;
 
   const m = raw.match(BOOK_AND_TAIL);
-  if (!m) return null;
+  if (!m) {
+    if (isSingleChapterBook(raw)) {
+      const book = resolveBookName(raw);
+      const chapterTitle = `${book} 1`;
+      return {
+        raw,
+        book,
+        chapter: 1,
+        chapterQuery: chapterTitle,
+        chapterTitle,
+        wholeChapter: true,
+      };
+    }
+    return null;
+  }
 
   const book = resolveBookName(m[1] ?? "");
   if (!book) return null;
 
+  const singleChapter = isSingleChapterBook(book);
   const tail = (m[2] ?? "").trim();
 
-  // Do not treat `1-2` as chapter 1 verse 2 — that is a chapter range.
-  if (isChapterRangeTail(tail)) return null;
+  // Do not treat `1-2` as chapter 1 verse 2 on multi-chapter books — that is a
+  // chapter range. On single-chapter books (Jude 1-4, Philemon 4-7), a dash
+  // tail is always a verse range in chapter 1.
+  if (isChapterRangeTail(tail) && !singleChapter) return null;
 
   let chapter: number;
   let verseStart: number | undefined;
@@ -171,6 +188,12 @@ export function parseReference(input: string): ParsedReference | null {
     chapter = Number(verseMatch[1]);
     verseStart = Number(verseMatch[2]);
     verseEnd = verseMatch[3] !== undefined ? Number(verseMatch[3]) : verseStart;
+  } else if (singleChapter && isChapterRangeTail(tail)) {
+    const parts = tail.split(/[-–—]/).map((s) => Number(s.trim()));
+    if (parts.length !== 2) return null;
+    chapter = 1;
+    verseStart = parts[0];
+    verseEnd = parts[1];
   } else {
     // Whole chapter, or iPad spaces: `23` | `8 1` | `8 1 4` | `8 1-4`
     const nums = tail
@@ -181,14 +204,23 @@ export function parseReference(input: string): ParsedReference | null {
       .filter((n) => Number.isFinite(n));
 
     if (nums.length < 1 || nums.length > 3) return null;
-    chapter = nums[0]!;
-    if (nums.length >= 2) {
-      verseStart = nums[1];
-      verseEnd = nums.length === 3 ? nums[2] : verseStart;
+    if (singleChapter && nums[0]! > 1) {
+      // Single-chapter shorthand: `Jude 24` → Jude 1:24, `Jude 4 7` → Jude 1:4-7.
+      if (nums.length > 2) return null;
+      chapter = 1;
+      verseStart = nums[0];
+      verseEnd = nums.length === 2 ? nums[1] : verseStart;
+    } else {
+      chapter = nums[0]!;
+      if (nums.length >= 2) {
+        verseStart = nums[1];
+        verseEnd = nums.length === 3 ? nums[2] : verseStart;
+      }
     }
   }
 
   if (!Number.isFinite(chapter) || chapter < 1) return null;
+  if (singleChapter && chapter > 1) return null;
   if (verseStart !== undefined) {
     if (!Number.isFinite(verseStart) || verseStart < 1) return null;
     if (

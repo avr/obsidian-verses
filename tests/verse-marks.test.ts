@@ -27,10 +27,16 @@ describe("LATB verse marks (PDF)", () => {
     expect(toLatbVerseMarks("[1] A [12] B")).toBe("¹ A ¹² B");
   });
 
-  it("lightens ink toward white", () => {
+  it("lightens ink toward white by default, or toward a dark paper background", () => {
     const lit = lighterInk({ r: 0, g: 0, b: 0 }, 0.5);
     expect(lit.r).toBeCloseTo(0.5);
     expect(lit.g).toBeCloseTo(0.5);
+
+    const darkPaper = { r: 0.1, g: 0.1, b: 0.1 };
+    const lightInk = { r: 0.94, g: 0.94, b: 0.94 };
+    const darkVerse = lighterInk(lightInk, 0.45, darkPaper);
+    expect(darkVerse.r).toBeGreaterThan(darkPaper.r);
+    expect(darkVerse.r).toBeLessThan(lightInk.r);
   });
 });
 

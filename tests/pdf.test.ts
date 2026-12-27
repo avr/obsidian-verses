@@ -1,6 +1,10 @@
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { buildVerseSlidePdf, buildVerseSlidePdfDetailed } from "../src/pdf/slide";
+import {
+  buildVerseSlidePdf,
+  buildVerseSlidePdfDetailed,
+  slideChromeColors,
+} from "../src/pdf/slide";
 import { DEFAULT_SLIDE_STYLE } from "../src/pdf/style";
 import { combineChapterRangeBodies } from "../src/util/reference";
 
@@ -215,5 +219,38 @@ describe("buildVerseSlidePdf", () => {
     expect(poetry.columns).toBe(2);
     expect(poetry.pageCount).toBe(1);
     expect(poetry.bytes.byteLength).toBeGreaterThan(500);
+  });
+
+  it("derives readable chrome colors for both light paper and dark mode", async () => {
+    const lightPaper = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
+    const darkInk = { r: 26 / 255, g: 26 / 255, b: 26 / 255 };
+    const light = slideChromeColors(lightPaper, darkInk);
+    expect(lightPaper.r).toBeGreaterThan(light.rule.r);
+    expect(light.rule.r).toBeGreaterThan(light.verse.r);
+    expect(light.verse.r).toBeGreaterThan(light.muted.r);
+    expect(light.muted.r).toBeGreaterThan(darkInk.r);
+
+    const darkPaper = { r: 26 / 255, g: 26 / 255, b: 26 / 255 };
+    const lightInk = { r: 240 / 255, g: 240 / 255, b: 240 / 255 };
+    const dark = slideChromeColors(darkPaper, lightInk);
+    expect(darkPaper.r).toBeLessThan(dark.rule.r);
+    expect(dark.rule.r).toBeLessThan(dark.verse.r);
+    expect(dark.verse.r).toBeLessThan(dark.muted.r);
+    expect(dark.muted.r).toBeLessThan(lightInk.r);
+
+    const darkPdf = await buildVerseSlidePdf({
+      canonical: "Romans 8:1-2",
+      passage: "[1] There is therefore now no condemnation. [2] For the law of the Spirit.",
+      style: {
+        ...DEFAULT_SLIDE_STYLE,
+        backgroundColor: "#1a1a1a",
+        textColor: "#f0f0f0",
+        columns: 2,
+        showCopyright: true,
+      },
+    });
+    expect(String.fromCharCode(...darkPdf.slice(0, 5))).toBe("%PDF-");
+    expect(pdfDrawnText(darkPdf)).toContain("ROMANS 8:1-2");
+    expect(pdfDrawnText(darkPdf)).toContain("Crossway");
   });
 });

@@ -68,15 +68,29 @@ export const VERSE_LIFT_RATIO = 0.42;
 /** Gap after a verse number before body text. */
 export const VERSE_GAP_RATIO = 0.12;
 
-/** Blend ink toward white for a lighter verse mark. */
-export function lighterInk(
-  ink: { r: number; g: number; b: number },
-  amount = 0.42,
-): { r: number; g: number; b: number } {
+export type RgbColor = { r: number; g: number; b: number };
+
+const WHITE: RgbColor = { r: 1, g: 1, b: 1 };
+
+/** Linearly blend `from` toward `toward` by `amount` in [0, 1]. */
+export function blendColor(
+  from: RgbColor,
+  toward: RgbColor,
+  amount: number,
+): RgbColor {
   const a = Math.min(1, Math.max(0, amount));
   return {
-    r: ink.r + (1 - ink.r) * a,
-    g: ink.g + (1 - ink.g) * a,
-    b: ink.b + (1 - ink.b) * a,
+    r: from.r + (toward.r - from.r) * a,
+    g: from.g + (toward.g - from.g) * a,
+    b: from.b + (toward.b - from.b) * a,
   };
+}
+
+/** Blend ink toward paper (white by default) for a softer verse mark. */
+export function lighterInk(
+  ink: RgbColor,
+  amount = 0.42,
+  paper: RgbColor = WHITE,
+): RgbColor {
+  return blendColor(ink, paper, amount);
 }

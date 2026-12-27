@@ -3,10 +3,12 @@ import { ESV_ATTRIBUTION } from "../util/attribution";
 import { isPoetryBook } from "../util/books";
 import type { FormattedLine } from "../util/passage-format";
 import {
+  blendColor,
   lighterInk,
   VERSE_GAP_RATIO,
   VERSE_LIFT_RATIO,
   VERSE_SIZE_RATIO,
+  type RgbColor,
   type TextRun,
 } from "../util/verse-marks";
 import { paginateLines, planSlideFit, type FitPageGeometry } from "./fit";
@@ -59,10 +61,23 @@ const MARGIN_BOTTOM_WITH_FOOTER = 68;
 const MARGIN_BOTTOM_NO_FOOTER = 36;
 const FOOTER_RESERVE = 36;
 
-const FALLBACK_PAPER = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
-const FALLBACK_INK = { r: 26 / 255, g: 26 / 255, b: 26 / 255 };
-const RULE = rgb(200 / 255, 192 / 255, 180 / 255);
-const MUTED = rgb(85 / 255, 85 / 255, 85 / 255);
+const FALLBACK_PAPER: RgbColor = { r: 247 / 255, g: 244 / 255, b: 239 / 255 };
+const FALLBACK_INK: RgbColor = { r: 26 / 255, g: 26 / 255, b: 26 / 255 };
+
+/**
+ * Derive subtle rule, footer, and verse-number colors from the active paper
+ * and ink so both light paper and dark-mode PDFs preserve readable contrast.
+ */
+export function slideChromeColors(
+  paper: RgbColor,
+  ink: RgbColor,
+): { verse: RgbColor; muted: RgbColor; rule: RgbColor } {
+  return {
+    verse: lighterInk(ink, 0.45, paper),
+    muted: blendColor(ink, paper, 0.35),
+    rule: blendColor(paper, ink, 0.22),
+  };
+}
 
 /**
  * Build a LATB-style verse PDF.
@@ -93,14 +108,18 @@ export async function buildVerseSlidePdfDetailed(
   const height = landscape ? PAGE_H : PAGE_W;
 
   const doc = await PDFDocument.create();
-  const serif = await doc.embedFont(StandardFonts.TimesRoman);
-  const serifBold = await doc.embedFont(StandardFonts.TimesRomanBold);
-  const sans = await doc.embedFont(StandardFonts.Helvetica);
-  const sansBold = await doc.embedFont(StandardFonts.HelveticaBold);
-
-  const bodyFont = style.fontFamily === "sans" ? sans : serif;
-  const titleFont = style.fontFamily === "sans" ? sansBold : serifBold;
-  const footerFont = sans;
+  const isSans = style.fontFamily === "sans";
+  const bodyFont = await doc.embedFont(
+    isSans ? StandardFonts.Helvetica : StandardFonts.TimesRoman,
+  );
+  const titleFont = await doc.embedFont(
+    isSans ? StandardFonts.HelveticaBold : StandardFonts.TimesRomanBold,
+  );
+  const footerFont = isSans
+    ? bodyFont
+    : showCopyright
+      ? await doc.embedFont(StandardFonts.Helvetica)
+      : bodyFont;
 
   const geo: FitPageGeometry = {
     width,
@@ -124,8 +143,12 @@ export async function buildVerseSlidePdfDetailed(
 
   const paper = parseHexColor(style.backgroundColor, FALLBACK_PAPER);
   const ink = parseHexColor(style.textColor, FALLBACK_INK);
+  const chrome = slideChromeColors(paper, ink);
   const paperRgb = rgb(paper.r, paper.g, paper.b);
   const inkRgb = rgb(ink.r, ink.g, ink.b);
+  const verseRgb = rgb(chrome.verse.r, chrome.verse.g, chrome.verse.b);
+  const mutedRgb = rgb(chrome.muted.r, chrome.muted.g, chrome.muted.b);
+  const ruleRgb = rgb(chrome.rule.r, chrome.rule.g, chrome.rule.b);
 
   let title = sanitizePdfText(input.canonical);
   if (style.titleAllCaps) title = title.toUpperCase();
@@ -150,6 +173,8 @@ export async function buildVerseSlidePdfDetailed(
       titleFont,
       paperRgb,
       inkRgb,
+      mutedRgb,
+      ruleRgb,
       footerFont,
       maxWidth: contentWidth,
       showCopyright,
@@ -159,9 +184,6 @@ export async function buildVerseSlidePdfDetailed(
     const ruleY = height - MARGIN_TOP - titleSize - 14;
     const bodyTop = ruleY - 28;
     const bodyBottom = marginBottom + footerReserve;
-
-    const verseInk = lighterInk(ink, 0.45);
-    const verseRgb = rgb(verseInk.r, verseInk.g, verseInk.b);
 
     const pageLines = pages[pageIndex]!;
     for (let col = 0; col < columns; col++) {
@@ -176,7 +198,7 @@ export async function buildVerseSlidePdfDetailed(
           start: { x: ruleX, y: bodyBottom },
           end: { x: ruleX, y: bodyTop },
           thickness: 0.6,
-          color: RULE,
+          color: ruleRgb,
         });
       }
 
@@ -292,6 +314,8 @@ function drawPageChrome(opts: {
   titleFont: PDFFont;
   paperRgb: ReturnType<typeof rgb>;
   inkRgb: ReturnType<typeof rgb>;
+  mutedRgb: ReturnType<typeof rgb>;
+  ruleRgb: ReturnType<typeof rgb>;
   footerFont: PDFFont;
   maxWidth: number;
   showCopyright: boolean;
@@ -319,7 +343,7 @@ function drawPageChrome(opts: {
     start: { x: MARGIN_X, y: ruleY },
     end: { x: width - MARGIN_X, y: ruleY },
     thickness: 1,
-    color: RULE,
+    color: opts.ruleRgb,
   });
 
   if (!opts.showCopyright) return;
@@ -335,7 +359,7 @@ function drawPageChrome(opts: {
     start: { x: MARGIN_X, y: footerTop + 18 },
     end: { x: width - MARGIN_X, y: footerTop + 18 },
     thickness: 0.75,
-    color: RULE,
+    color: opts.ruleRgb,
   });
   let fy = footerTop + 6;
   for (const line of footerLines.slice(0, 3)) {
@@ -344,7 +368,7 @@ function drawPageChrome(opts: {
       y: fy - FOOTER_SIZE,
       size: FOOTER_SIZE,
       font: opts.footerFont,
-      color: MUTED,
+      color: opts.mutedRgb,
     });
     fy -= FOOTER_SIZE * 1.35;
   }
