@@ -17,9 +17,9 @@ export class ConfirmModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("bnsi-confirm-modal");
+    contentEl.addClass("vs-confirm-modal");
     contentEl.createEl("h2", { text: this.title });
-    contentEl.createEl("p", { cls: "bnsi-hint", text: this.message });
+    contentEl.createEl("p", { cls: "vs-hint", text: this.message });
 
     new Setting(contentEl)
       .addButton((btn) =>

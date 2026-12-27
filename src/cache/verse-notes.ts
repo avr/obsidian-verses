@@ -39,6 +39,13 @@ export async function listCachedVerseNotes(
 }
 
 async function readVerseMeta(app: App, file: TFile): Promise<CachedVerseNote | null> {
+  const cached = app.metadataCache?.getFileCache(file);
+  if (cached) {
+    return cached.frontmatter
+      ? verseMetaFromFrontmatter(file, cached.frontmatter)
+      : null;
+  }
+
   const text = await app.vault.read(file);
   const m = text.match(FRONTMATTER_RE);
   if (!m) return null;
@@ -50,6 +57,26 @@ async function readVerseMeta(app: App, file: TFile): Promise<CachedVerseNote | n
     file.basename.replace(/\s+\d+$/, "");
   const verseCount = Number(pick(fm, "verse_count") ?? "1") || 1;
   const fetched = Date.parse(pick(fm, "fetched") ?? "") || file.stat.mtime;
+  return {
+    path: file.path,
+    book,
+    verseCount,
+    fetchedMs: fetched,
+  };
+}
+
+function verseMetaFromFrontmatter(
+  file: TFile,
+  fm: Record<string, unknown>,
+): CachedVerseNote | null {
+  const ver = String(fm.version ?? fm.translation ?? "").trim();
+  if (!/^ESV$/i.test(ver)) return null;
+  const book =
+    (typeof fm.book === "string" && fm.book.trim()) ||
+    file.path.split("/").at(-2) ||
+    file.basename.replace(/\s+\d+$/, "");
+  const verseCount = Number(fm.verse_count) || 1;
+  const fetched = Date.parse(String(fm.fetched ?? "")) || file.stat.mtime;
   return {
     path: file.path,
     book,
@@ -196,6 +223,7 @@ function chapterNoteBody(
 
   const parts = [
     `---`,
+    `cssclasses: [verse-slides]`,
     `version: ESV`,
     `book: ${yamlScalar(parsed.book)}`,
     `chapter: ${parsed.chapter}`,
@@ -234,7 +262,7 @@ function navLinks(book: string, chapter: number): string {
   return lines.join("\n");
 }
 
-async function ensureFolder(app: App, folder: string): Promise<void> {
+export async function ensureFolder(app: App, folder: string): Promise<void> {
   const parts = normalizePath(folder).split("/").filter(Boolean);
   let cur = "";
   for (const part of parts) {

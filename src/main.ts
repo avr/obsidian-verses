@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { PassageMemoryCache } from "./cache/memory";
-import { getLastVersePdfPath, insertScriptureBatch } from "./insert";
+import { insertScriptureBatch } from "./insert";
 import type { SlideStyle } from "./pdf/style";
 import {
   DEFAULT_SECRET_ID,
@@ -15,6 +15,7 @@ import { ScriptureInsertSettingTab } from "./ui/settings-tab";
 export default class ObsidianVersesPlugin extends Plugin {
   settings!: ScriptureInsertSettings;
   memoryCache!: PassageMemoryCache;
+  private lastPdfPath: string | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -44,7 +45,7 @@ export default class ObsidianVersesPlugin extends Plugin {
       id: "copy-last-verse-pdf-path",
       name: "Copy last PDF path",
       callback: async () => {
-        const path = getLastVersePdfPath();
+        const path = this.lastPdfPath;
         if (!path) {
           new Notice("No verse PDF yet this session. Insert a passage first.");
           return;
@@ -58,7 +59,7 @@ export default class ObsidianVersesPlugin extends Plugin {
       id: "reveal-last-verse-pdf",
       name: "Reveal last PDF in file explorer",
       callback: async () => {
-        const path = getLastVersePdfPath();
+        const path = this.lastPdfPath;
         if (!path) {
           new Notice("No verse PDF yet this session. Insert a passage first.");
           return;
@@ -88,6 +89,7 @@ export default class ObsidianVersesPlugin extends Plugin {
 
   onunload(): void {
     this.memoryCache?.clear();
+    this.lastPdfPath = null;
   }
 
   promptAndInsert(): void {
@@ -119,13 +121,15 @@ export default class ObsidianVersesPlugin extends Plugin {
     } = {},
   ): Promise<void> {
     try {
-      await insertScriptureBatch(
+      const results = await insertScriptureBatch(
         this.app,
         this.settings,
         this.memoryCache,
         reference,
         options,
       );
+      const last = results[results.length - 1];
+      if (last?.pdfPath) this.lastPdfPath = last.pdfPath;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       new Notice(msg);

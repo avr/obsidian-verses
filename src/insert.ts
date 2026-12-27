@@ -2,6 +2,7 @@ import { Notice, normalizePath, TFile, type App } from "obsidian";
 import { PDFDocument } from "pdf-lib";
 import type { PassageMemoryCache } from "./cache/memory";
 import {
+  ensureFolder,
   readChapterPassage,
   writeCappedChapterNote,
 } from "./cache/verse-notes";
@@ -43,14 +44,10 @@ export interface InsertResult {
   pdfPath: string;
   notePath?: string;
   fromMemory: boolean;
-  /** @deprecated Always false since 0.3.10 — Insert writes a new version instead of keeping. */
-  fromVaultPdf: boolean;
   fromChapterFile: boolean;
   ms: number;
   canonical: string;
   pdfPageCount?: number;
-  /** @deprecated Always false since 0.3.10 — Insert no longer preserves an existing PDF. */
-  pdfPreserved?: boolean;
   /** True when Insert wrote a numbered sibling (`-2`, `-3`, …) because the original existed. */
   pdfVersioned?: boolean;
 }
@@ -89,13 +86,6 @@ export interface BatchInsertOptions {
   day?: string | null;
 }
 
-/** Last successful PDF path (for FineNotes handoff helpers). */
-let lastPdfPath: string | null = null;
-
-export function getLastVersePdfPath(): string | null {
-  return lastPdfPath;
-}
-
 export async function insertScripturePassage(
   app: App,
   settings: ScriptureInsertSettings,
@@ -127,7 +117,6 @@ export async function insertScripturePassage(
     pageCount: detailed.pageCount,
     bodySize: detailed.bodySize,
   });
-  lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
@@ -152,12 +141,10 @@ export async function insertScripturePassage(
     pdfPath: pdf.path,
     notePath,
     fromMemory: prepared.fromMemory,
-    fromVaultPdf: false,
     fromChapterFile: prepared.fromChapterFile,
     ms,
     canonical: prepared.title,
     pdfPageCount: pdf.pageCount,
-    pdfPreserved: false,
     pdfVersioned: pdf.versioned,
   };
 }
@@ -235,7 +222,6 @@ export async function insertScriptureBatch(
     if (settings.openPdfAfterWrite) {
       await openPdf(app, last.pdfPath);
     }
-    lastPdfPath = last.pdfPath;
     new Notice(
       `${results.length} slides → ${pdfFolder} (${ms}ms). Last: ${last.pdfPath}. FineNotes: Insert PDF / drop.`,
     );
@@ -496,7 +482,6 @@ async function insertTogether(
     pageCount: totalPages,
     bodySize: lastBodySize,
   });
-  lastPdfPath = pdf.path;
 
   let notePath: string | undefined;
   if (settings.writeVerseNotes) {
@@ -527,12 +512,10 @@ async function insertTogether(
     pdfPath: pdf.path,
     notePath,
     fromMemory: prepared.every((p) => p.fromMemory),
-    fromVaultPdf: false,
     fromChapterFile: prepared.some((p) => p.fromChapterFile),
     ms,
     canonical: titles.join("; "),
     pdfPageCount: totalPages,
-    pdfPreserved: false,
     pdfVersioned: pdf.versioned,
   };
 }
@@ -685,16 +668,5 @@ async function openPdf(app: App, path: string): Promise<void> {
   const file = app.vault.getAbstractFileByPath(path);
   if (file instanceof TFile) {
     await app.workspace.getLeaf(false).openFile(file);
-  }
-}
-
-async function ensureFolder(app: App, folder: string): Promise<void> {
-  const parts = normalizePath(folder).split("/").filter(Boolean);
-  let cur = "";
-  for (const part of parts) {
-    cur = cur ? `${cur}/${part}` : part;
-    if (!app.vault.getAbstractFileByPath(cur)) {
-      await app.vault.createFolder(cur);
-    }
   }
 }

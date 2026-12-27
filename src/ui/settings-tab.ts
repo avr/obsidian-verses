@@ -25,11 +25,11 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     this.keyStatusEl = null;
-    containerEl.createEl("h2", { text: "Verse Slides" });
+    new Setting(containerEl).setName("Verse Slides").setHeading();
 
     const keychainOk = secretStorageWritable(this.app);
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: keychainOk
         ? "ESV key prefers Obsidian Keychain (SecretStorage). Ids must be lowercase letters, numbers, and dashes (e.g. esv-api-key)."
         : "This Obsidian build has no writable Keychain — the ESV key is stored in plugin settings on this device.",
@@ -89,12 +89,12 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
     void this.refreshKeyStatus(keyRow);
 
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: REFERENCE_INPUT_HELP,
     });
 
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: "PDF path: citation files go in PDF folder. Fill Plan day in the Insert dialog to write {day}.pdf under Subfolder for plan days (e.g. …/bible reading/HEAR/002.pdf). Blank Plan day keeps citation naming and ignores the plan subfolder.",
     });
 
@@ -207,13 +207,13 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: "Cache: re-insert uses memory → Bibles/ESV chapter Markdown first; ESV API only on a miss (when Write chapter Markdown is on). Re-insert rewrites chapter MD to Local Bible Ref format. Insert writes a new PDF version (-2, -3…) if one exists; Regenerate overwrites the original.",
     });
 
-    containerEl.createEl("h3", { text: "PDF slide style" });
+    new Setting(containerEl).setName("PDF slide style").setHeading();
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: "Auto-fit starts at ~100 CPL, then grows short citations (e.g. Psalm 23:1-4) to fill the slide while CPL stays ≥80. Long chapters stay near CPL; multi-page OK. Title stays a fixed small size.",
     });
 
@@ -369,7 +369,7 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
       );
 
     containerEl.createEl("p", {
-      cls: "bnsi-settings-status",
+      cls: "vs-settings-status",
       text: "Chapter Markdown always includes ESV attribution. PDF footer follows “Show ESV copyright on PDF”. Free ESV API: personal/non-commercial; local store ≤500 verses or ½ of any book — LRU eviction of chapter files. Default hotkey for Insert scripture: Mod+Shift+V (⌘⇧V / Ctrl+Shift+V).",
     });
   }

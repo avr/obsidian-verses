@@ -1,15 +1,16 @@
-.bnsi-ref-modal input {
+.vs-ref-modal input {
   width: 100%;
   font-size: 1.1em;
 }
 
-.bnsi-ref-modal .bnsi-hint {
+.vs-ref-modal .vs-hint,
+.vs-confirm-modal .vs-hint {
   margin-top: 0.75em;
   opacity: 0.7;
   font-size: 0.85em;
 }
 
-.bnsi-ref-chips {
+.vs-ref-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -17,13 +18,13 @@
   margin: 0.5em 0 0.75em;
 }
 
-.bnsi-ref-chips-label {
+.vs-ref-chips-label {
   opacity: 0.7;
   font-size: 0.85em;
   margin-right: 0.25em;
 }
 
-.bnsi-ref-chip {
+.vs-ref-chip {
   min-width: 2.4em;
   min-height: 2.4em;
   padding: 0.35em 0.7em;
@@ -35,22 +36,22 @@
   color: var(--text-normal);
 }
 
-.bnsi-ref-chip:active {
+.vs-ref-chip:active {
   background: var(--background-modifier-hover);
 }
 
-.bnsi-settings-status {
+.vs-settings-status {
   font-size: 0.85em;
   opacity: 0.85;
 }
 
 /*
- * Local Bible Ref Reading view (verse <sup>, footnote refs).
- * Poetry is plain indented lines (no blockquote rail). Blockquote rules
- * remain only for user-authored quotes elsewhere in the vault.
+ * Scoped to Verse Slides chapter notes (frontmatter `cssclasses: [verse-slides]`)
+ * so superscripts and footnotes in other vault notes stay untouched.
  */
-.markdown-preview-view sup,
-.markdown-rendered sup {
+.verse-slides.markdown-preview-view sup,
+.verse-slides.markdown-rendered sup,
+.verse-slides .markdown-rendered sup {
   font-size: 0.7em;
   line-height: 0;
   vertical-align: super;
@@ -59,14 +60,16 @@
   padding-inline: 0.05em;
 }
 
-.markdown-preview-view .footnote-ref,
-.markdown-rendered .footnote-ref {
+.verse-slides.markdown-preview-view .footnote-ref,
+.verse-slides.markdown-rendered .footnote-ref,
+.verse-slides .markdown-rendered .footnote-ref {
   font-size: 0.75em;
   vertical-align: super;
 }
 
-.markdown-preview-view section.footnotes,
-.markdown-rendered section.footnotes {
+.verse-slides.markdown-preview-view section.footnotes,
+.verse-slides.markdown-rendered section.footnotes,
+.verse-slides .markdown-rendered section.footnotes {
   margin-top: 1.5em;
   padding-top: 0.75em;
   border-top: 1px solid var(--background-modifier-border);
@@ -74,7 +77,8 @@
   opacity: 0.92;
 }
 
-.markdown-preview-view section.footnotes ol,
-.markdown-rendered section.footnotes ol {
+.verse-slides.markdown-preview-view section.footnotes ol,
+.verse-slides.markdown-rendered section.footnotes ol,
+.verse-slides .markdown-rendered section.footnotes ol {
   padding-left: 1.4em;
 }

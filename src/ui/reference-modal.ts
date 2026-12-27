@@ -57,7 +57,7 @@ export class ReferenceModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("bnsi-ref-modal");
+    contentEl.addClass("vs-ref-modal");
     contentEl.createEl("h2", { text: "Verse Slides" });
 
     new Setting(contentEl)
@@ -82,9 +82,9 @@ export class ReferenceModal extends Modal {
         window.setTimeout(() => text.inputEl.focus(), 20);
       });
 
-    const chips = contentEl.createDiv({ cls: "bnsi-ref-chips" });
+    const chips = contentEl.createDiv({ cls: "vs-ref-chips" });
     chips.createEl("span", {
-      cls: "bnsi-ref-chips-label",
+      cls: "vs-ref-chips-label",
       text: "Insert:",
     });
     this.addChip(chips, ":", "Colon");
@@ -139,15 +139,15 @@ export class ReferenceModal extends Modal {
       );
 
     contentEl.createEl("p", {
-      cls: "bnsi-hint",
+      cls: "vs-hint",
       text: REFERENCE_INPUT_HELP,
     });
     contentEl.createEl("p", {
-      cls: "bnsi-hint",
+      cls: "vs-hint",
       text: "Multi-ref: comma or semicolon between citations. Plan day → {subfolder}/{day}.pdf; blank Plan day keeps citation naming in the PDF folder.",
     });
     contentEl.createEl("p", {
-      cls: "bnsi-hint",
+      cls: "vs-hint",
       text: "Insert writes a new PDF if one already exists (−2, −3, …; prior markup safe). Regenerate replaces the original PDF — use after changing slide settings.",
     });
 
@@ -183,7 +183,7 @@ export class ReferenceModal extends Modal {
 
   private addChip(parent: HTMLElement, insert: string, label: string): void {
     const btn = parent.createEl("button", {
-      cls: "bnsi-ref-chip",
+      cls: "vs-ref-chip",
       text: label === "Space" ? "␣" : label === "Semicolon" ? ";" : label === "Comma" ? "," : insert,
       attr: { type: "button", "aria-label": `Insert ${label}` },
     });
