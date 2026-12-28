@@ -49,6 +49,60 @@ export const DEFAULT_SLIDE_STYLE: SlideStyle = {
   textColor: "#1a1a1a",
 };
 
+export interface SlideColorPreset {
+  id: string;
+  label: string;
+  backgroundColor: string;
+  textColor: string;
+}
+
+export const SLIDE_COLOR_PRESETS: readonly SlideColorPreset[] = [
+  {
+    id: "warm-paper",
+    label: "Warm paper",
+    backgroundColor: "#f7f4ef",
+    textColor: "#1a1a1a",
+  },
+  {
+    id: "white",
+    label: "Pure white",
+    backgroundColor: "#ffffff",
+    textColor: "#111111",
+  },
+  {
+    id: "sepia",
+    label: "Sepia",
+    backgroundColor: "#f3ead8",
+    textColor: "#2b2118",
+  },
+  {
+    id: "dark",
+    label: "Dark charcoal",
+    backgroundColor: "#1a1a1a",
+    textColor: "#f0f0f0",
+  },
+  {
+    id: "oled",
+    label: "Midnight black",
+    backgroundColor: "#0e1116",
+    textColor: "#e6edf3",
+  },
+];
+
+export function matchColorPreset(
+  backgroundColor: string,
+  textColor: string,
+): string {
+  const bg = backgroundColor.trim().toLowerCase();
+  const fg = textColor.trim().toLowerCase();
+  const hit = SLIDE_COLOR_PRESETS.find(
+    (p) =>
+      p.backgroundColor.toLowerCase() === bg &&
+      p.textColor.toLowerCase() === fg,
+  );
+  return hit ? hit.id : "custom";
+}
+
 /** Gap between columns in PDF points. */
 export const COLUMN_GAP = 22;
 

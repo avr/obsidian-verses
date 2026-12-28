@@ -18,17 +18,24 @@ export interface ParsedReference {
   wholeChapter: boolean;
 }
 
-/** Book + inclusive chapter span from `Genesis 1-2` (hyphen, no colon). */
+/**
+ * Book + inclusive chapter span from `Genesis 1-2` or cross-chapter verse range
+ * such as `Genesis 1:26-2:3` / `Matthew 5:1-7:29`.
+ */
 export interface ChapterRange {
   raw: string;
   book: string;
   chapterStart: number;
   chapterEnd: number;
+  /** Inclusive start verse in `chapterStart`, when citing a cross-chapter verse span. */
+  verseStart?: number;
+  /** Inclusive end verse in `chapterEnd`, when citing a cross-chapter verse span. */
+  verseEnd?: number;
 }
 
 /** Short help for settings / modal (iPad-friendly formats). */
 export const REFERENCE_INPUT_HELP =
-  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23 · Nahum 1-3 (one continuous chapter-range PDF; hyphen / en / em dash). Lists: Nahum 1-3, Psalm 1, Matthew 1:1-17 (comma or semicolon — not hyphen). Spaces OK instead of : and - for verses (Pencil / floating keyboard). Paths still use ESV canonical book names.";
+  "Accepted: John 3:16 · Romans 8:1-4 · romans 8 1-4 · romans 8 1 4 · gal 2 20 · Psalm 23 · Nahum 1-3 · Genesis 1:26-2:3 (one continuous multi-chapter PDF; hyphen / en / em dash) · Jude 24. Lists: Nahum 1-3, Psalm 1, Matthew 1:1-17 (comma or semicolon — not hyphen). Spaces OK instead of : and - for verses (Pencil / floating keyboard). Paths still use ESV canonical book names.";
 
 /** Max chapters in one `Book N-M` token (Navigators days are small). */
 export const MAX_CHAPTER_RANGE = 50;
@@ -38,6 +45,10 @@ export const RANGE_DASH = "[-–—]";
 
 const BOOK_AND_TAIL =
   /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+(\d[\d\s.:\-–—]*)$/i;
+
+const CROSS_CHAPTER_VERSE_TAIL = new RegExp(
+  `^(\\d+)\\s*[:.]\\s*(\\d+)\\s*${RANGE_DASH}\\s*(\\d+)\\s*[:.]\\s*(\\d+)\\s*$`,
+);
 
 /**
  * True when the numeric tail is a chapter span (`1-2`), not a verse cite.
@@ -51,8 +62,9 @@ export function isChapterRangeTail(tail: string): boolean {
 }
 
 /**
- * Parse `Genesis 1-2` / `Nahum 1–3` / `1 John 1—3` as an inclusive chapter span.
- * Returns null for verse citations (`John 18:28-40`) and whole single chapters.
+ * Parse `Genesis 1-2` / `Nahum 1–3` / `1 John 1—3` or cross-chapter verse ranges
+ * like `Genesis 1:26-2:3` / `Matthew 5:1-7:29` as an inclusive chapter span.
+ * Returns null for single-chapter verse citations (`John 18:28-40`) and whole single chapters.
  */
 export function parseChapterRange(input: string): ChapterRange | null {
   const raw = input.trim().replace(/\s+/g, " ");
@@ -65,6 +77,28 @@ export function parseChapterRange(input: string): ChapterRange | null {
   if (!book || isSingleChapterBook(book)) return null;
 
   const tail = (m[2] ?? "").trim();
+
+  const cross = tail.match(CROSS_CHAPTER_VERSE_TAIL);
+  if (cross) {
+    const chapterStart = Number(cross[1]);
+    const verseStart = Number(cross[2]);
+    const chapterEnd = Number(cross[3]);
+    const verseEnd = Number(cross[4]);
+    if (
+      !Number.isFinite(chapterStart) ||
+      !Number.isFinite(chapterEnd) ||
+      !Number.isFinite(verseStart) ||
+      !Number.isFinite(verseEnd) ||
+      chapterStart < 1 ||
+      chapterEnd <= chapterStart ||
+      verseStart < 1 ||
+      verseEnd < 1
+    ) {
+      return null;
+    }
+    return { raw, book, chapterStart, chapterEnd, verseStart, verseEnd };
+  }
+
   if (!isChapterRangeTail(tail)) return null;
 
   const parts = tail.split(/[-–—]/).map((s) => s.trim());
@@ -83,9 +117,36 @@ export function parseChapterRange(input: string): ChapterRange | null {
   return { raw, book, chapterStart, chapterEnd };
 }
 
-/** Citation / PDF title for a chapter span, e.g. `Nahum 1-3`. */
+/** Citation / PDF title for a chapter span, e.g. `Nahum 1-3` or `Genesis 1:26-2:3`. */
 export function chapterRangeTitle(range: ChapterRange): string {
+  if (range.verseStart != null && range.verseEnd != null) {
+    return `${range.book} ${range.chapterStart}:${range.verseStart}-${range.chapterEnd}:${range.verseEnd}`;
+  }
   return `${range.book} ${range.chapterStart}-${range.chapterEnd}`;
+}
+
+/**
+ * Verse bounds to extract for a single chapter inside a `ChapterRange`.
+ * Whole-chapter ranges and middle chapters return `{}` (keep full chapter).
+ */
+export function chapterVerseSlice(
+  range: ChapterRange,
+  chapter: number,
+): { verseStart?: number; verseEnd?: number } {
+  if (range.verseStart == null && range.verseEnd == null) return {};
+  if (chapter === range.chapterStart) {
+    return {
+      verseStart: range.verseStart,
+      verseEnd: Number.POSITIVE_INFINITY,
+    };
+  }
+  if (chapter === range.chapterEnd) {
+    return {
+      verseStart: 1,
+      verseEnd: range.verseEnd,
+    };
+  }
+  return {};
 }
 
 /** Expand a chapter range into whole-chapter reference strings (fetch/cache). */
@@ -199,14 +260,25 @@ export function parseReference(input: string): ParsedReference | null {
   let verseEnd: number | undefined;
 
   if (/[:.]/.test(tail)) {
-    // Explicit verse citation: `8:1-4`, `3:16`, `1.2-3`
-    const verseMatch = tail.match(
-      /^(\d+)\s*[:.]\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*$/,
-    );
-    if (!verseMatch) return null;
-    chapter = Number(verseMatch[1]);
-    verseStart = Number(verseMatch[2]);
-    verseEnd = verseMatch[3] !== undefined ? Number(verseMatch[3]) : verseStart;
+    // Same-chapter repeated form (`8:1-8:4`); cross-chapter spans go to parseChapterRange.
+    const cross = tail.match(CROSS_CHAPTER_VERSE_TAIL);
+    if (cross) {
+      const c1 = Number(cross[1]);
+      const c2 = Number(cross[3]);
+      if (c1 !== c2) return null;
+      chapter = c1;
+      verseStart = Number(cross[2]);
+      verseEnd = Number(cross[4]);
+    } else {
+      // Explicit verse citation: `8:1-4`, `3:16`, `1.2-3`
+      const verseMatch = tail.match(
+        /^(\d+)\s*[:.]\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*$/,
+      );
+      if (!verseMatch) return null;
+      chapter = Number(verseMatch[1]);
+      verseStart = Number(verseMatch[2]);
+      verseEnd = verseMatch[3] !== undefined ? Number(verseMatch[3]) : verseStart;
+    }
   } else if (singleChapter && isChapterRangeTail(tail)) {
     const parts = tail.split(/[-–—]/).map((s) => Number(s.trim()));
     if (parts.length !== 2) return null;

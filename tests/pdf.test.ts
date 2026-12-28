@@ -6,7 +6,11 @@ import {
   buildVerseSlidePdfDetailed,
   slideChromeColors,
 } from "../src/pdf/slide";
-import { DEFAULT_SLIDE_STYLE } from "../src/pdf/style";
+import {
+  DEFAULT_SLIDE_STYLE,
+  matchColorPreset,
+  SLIDE_COLOR_PRESETS,
+} from "../src/pdf/style";
 import { combineChapterRangeBodies } from "../src/util/reference";
 
 /** Decode pdf-lib FlateDecode hex `<…> Tj` strings (WinAnsi). */
@@ -329,5 +333,31 @@ describe("buildVerseSlidePdf", () => {
     const shapedDrawn = pdfDrawnText(shapedRes.bytes);
     expect(shapedDrawn).toContain("Chapter 1");
     expect(shapedDrawn).toContain("Chapter 2");
+  });
+
+  it("matches built-in color presets and renders every preset cleanly", async () => {
+    expect(SLIDE_COLOR_PRESETS.length).toBeGreaterThanOrEqual(4);
+    for (const preset of SLIDE_COLOR_PRESETS) {
+      expect(
+        matchColorPreset(
+          preset.backgroundColor.toUpperCase(),
+          preset.textColor.toUpperCase(),
+        ),
+      ).toBe(preset.id);
+      const bytes = await buildVerseSlidePdf({
+        canonical: "Genesis 1:26-2:3",
+        passage: "[[CH:1]]\n[26] Let us make man.\n\n[[CH:2]]\n[1] Thus the heavens.",
+        style: {
+          ...DEFAULT_SLIDE_STYLE,
+          backgroundColor: preset.backgroundColor,
+          textColor: preset.textColor,
+        },
+      });
+      const drawn = pdfDrawnText(bytes);
+      expect(drawn).toContain("GENESIS 1:26-2:3");
+      expect(drawn).toContain("Chapter 1");
+      expect(drawn).toContain("Chapter 2");
+    }
+    expect(matchColorPreset("#123456", "#abcdef")).toBe("custom");
   });
 });

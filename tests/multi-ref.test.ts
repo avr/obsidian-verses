@@ -98,10 +98,24 @@ describe("parseReferenceList", () => {
     ).toBe("John-19-17-27_Nahum-1-3");
   });
 
-  it("keeps single-chapter book refs in a reading list", () => {
-    const r = parseReferenceList("Nahum 1-3, Jude 1-4, Philemon 6, 3 John");
+  it("keeps single-chapter book refs and cross-chapter verse ranges in a reading list", () => {
+    const r = parseReferenceList(
+      "Nahum 1-3, Jude 1-4, Philemon 6, 3 John, Genesis 1:26-2:3",
+    );
     expect(r.errors).toEqual([]);
-    expect(r.refs).toEqual(["Nahum 1-3", "Jude 1-4", "Philemon 6", "3 John"]);
+    expect(r.refs).toEqual([
+      "Nahum 1-3",
+      "Jude 1-4",
+      "Philemon 6",
+      "3 John",
+      "Genesis 1:26-2:3",
+    ]);
+    expect(separatePdfStem({ title: "Genesis 1:26-2:3" })).toBe(
+      "Genesis-1-26-2-3",
+    );
+    expect(prefillReferenceFromSelection("Genesis 1:26-2:3")).toBe(
+      "Genesis 1:26-2:3",
+    );
   });
 
   it("reports bad pieces and keeps good ones", () => {

@@ -334,9 +334,10 @@ export function resolveBookName(raw: string): string {
 export function bookFromCanonical(canonical: string): string {
   const t = canonical.trim();
   if (!t) return "";
-  // Book + chapter; optional verse cite (`2:20`, `2:1-4`) or chapter span (`1-3`).
+  // Book + chapter; optional verse cite (`2:20`, `2:1-4`), chapter span (`1-3`),
+  // or cross-chapter verse range (`1:26-2:3`).
   const m = t.match(
-    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+\d+(?:(?:\s*:\s*\d+(?:\s*[-–—]\s*\d+)?)|(?:\s*[-–—]\s*\d+))?\s*$/,
+    /^((?:\d\s+)?[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+){0,3})\s+\d+(?:(?:\s*:\s*\d+)?(?:\s*[-–—]\s*\d+(?:\s*:\s*\d+)?)?)?\s*$/,
   );
   if (!m?.[1]) {
     return isSingleChapterBook(t) ? resolveBookName(t) : "";

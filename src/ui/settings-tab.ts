@@ -1,5 +1,17 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  ColorComponent,
+  DropdownComponent,
+  Notice,
+  PluginSettingTab,
+  Setting,
+  TextComponent,
+} from "obsidian";
 import type ObsidianVersesPlugin from "../main";
+import {
+  matchColorPreset,
+  SLIDE_COLOR_PRESETS,
+} from "../pdf/style";
 import { DEFAULT_SECRET_ID } from "../settings";
 import {
   deleteEsvApiKey,
@@ -339,41 +351,108 @@ export class ScriptureInsertSettingTab extends PluginSettingTab {
           }),
       );
 
+    let themeDropdown: DropdownComponent | null = null;
+    let bgPicker: ColorComponent | null = null;
+    let bgText: TextComponent | null = null;
+    let fgPicker: ColorComponent | null = null;
+    let fgText: TextComponent | null = null;
+
+    const syncThemeDropdown = () => {
+      if (!themeDropdown) return;
+      themeDropdown.setValue(
+        matchColorPreset(
+          this.plugin.settings.slideStyle.backgroundColor,
+          this.plugin.settings.slideStyle.textColor,
+        ),
+      );
+    };
+
+    new Setting(containerEl)
+      .setName("Color theme")
+      .setDesc(
+        "Quick light and dark presets for the PDF page (divider rules and verse numbers adapt automatically).",
+      )
+      .addDropdown((d) => {
+        themeDropdown = d;
+        for (const preset of SLIDE_COLOR_PRESETS) {
+          d.addOption(preset.id, preset.label);
+        }
+        d.addOption("custom", "Custom");
+        syncThemeDropdown();
+        d.onChange(async (v) => {
+          const preset = SLIDE_COLOR_PRESETS.find((p) => p.id === v);
+          if (!preset) return;
+          this.plugin.settings.slideStyle.backgroundColor = preset.backgroundColor;
+          this.plugin.settings.slideStyle.textColor = preset.textColor;
+          bgPicker?.setValue(preset.backgroundColor);
+          bgText?.setValue(preset.backgroundColor);
+          fgPicker?.setValue(preset.textColor);
+          fgText?.setValue(preset.textColor);
+          await this.plugin.saveSettings();
+        });
+      });
+
     new Setting(containerEl)
       .setName("Background color")
-      .setDesc("Hex color for the PDF page (default warm paper #f7f4ef).")
-      .addText((text) =>
+      .setDesc("Color for the PDF page (default warm paper #f7f4ef).")
+      .addColorPicker((picker) => {
+        bgPicker = picker;
+        picker
+          .setValue(this.plugin.settings.slideStyle.backgroundColor)
+          .onChange(async (v) => {
+            this.plugin.settings.slideStyle.backgroundColor = v;
+            bgText?.setValue(v);
+            syncThemeDropdown();
+            await this.plugin.saveSettings();
+          });
+      })
+      .addText((text) => {
+        bgText = text;
         text
           .setPlaceholder("#f7f4ef")
           .setValue(this.plugin.settings.slideStyle.backgroundColor)
           .onChange(async (v) => {
             const t = v.trim();
             if (/^#?[0-9a-fA-F]{6}$/.test(t)) {
-              this.plugin.settings.slideStyle.backgroundColor = t.startsWith("#")
-                ? t
-                : `#${t}`;
+              const hex = (t.startsWith("#") ? t : `#${t}`).toLowerCase();
+              this.plugin.settings.slideStyle.backgroundColor = hex;
+              bgPicker?.setValue(hex);
+              syncThemeDropdown();
               await this.plugin.saveSettings();
             }
-          }),
-      );
+          });
+      });
 
     new Setting(containerEl)
       .setName("Text color")
-      .setDesc("Hex color for title and body (default #1a1a1a).")
-      .addText((text) =>
+      .setDesc("Color for title and body (default #1a1a1a).")
+      .addColorPicker((picker) => {
+        fgPicker = picker;
+        picker
+          .setValue(this.plugin.settings.slideStyle.textColor)
+          .onChange(async (v) => {
+            this.plugin.settings.slideStyle.textColor = v;
+            fgText?.setValue(v);
+            syncThemeDropdown();
+            await this.plugin.saveSettings();
+          });
+      })
+      .addText((text) => {
+        fgText = text;
         text
           .setPlaceholder("#1a1a1a")
           .setValue(this.plugin.settings.slideStyle.textColor)
           .onChange(async (v) => {
             const t = v.trim();
             if (/^#?[0-9a-fA-F]{6}$/.test(t)) {
-              this.plugin.settings.slideStyle.textColor = t.startsWith("#")
-                ? t
-                : `#${t}`;
+              const hex = (t.startsWith("#") ? t : `#${t}`).toLowerCase();
+              this.plugin.settings.slideStyle.textColor = hex;
+              fgPicker?.setValue(hex);
+              syncThemeDropdown();
               await this.plugin.saveSettings();
             }
-          }),
-      );
+          });
+      });
 
     new Setting(containerEl)
       .setName("Memory cache size")

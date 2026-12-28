@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chapterFilePath,
   chapterRangeTitle,
+  chapterVerseSlice,
   combineChapterRangeBodies,
   expandChapterRange,
   extractVerseRange,
@@ -11,6 +12,7 @@ import {
   parseReference,
   slideTitle,
 } from "../src/util/reference";
+import { bookFromCanonical, isPoetryBook } from "../src/util/books";
 
 describe("parseReference", () => {
   it("parses single verse and ranges", () => {
@@ -215,6 +217,63 @@ describe("chapter ranges", () => {
     });
     expect(expandChapterRange(range!)).toEqual(["Genesis 1", "Genesis 2"]);
     expect(chapterRangeTitle(range!)).toBe("Genesis 1-2");
+  });
+
+  it("parses cross-chapter verse ranges and slices start, middle, and end chapters", () => {
+    const gen = parseChapterRange("Genesis 1:26-2:3")!;
+    expect(gen).toMatchObject({
+      book: "Genesis",
+      chapterStart: 1,
+      chapterEnd: 2,
+      verseStart: 26,
+      verseEnd: 3,
+    });
+    expect(chapterRangeTitle(gen)).toBe("Genesis 1:26-2:3");
+    expect(expandChapterRange(gen)).toEqual(["Genesis 1", "Genesis 2"]);
+    expect(chapterVerseSlice(gen, 1)).toEqual({
+      verseStart: 26,
+      verseEnd: Number.POSITIVE_INFINITY,
+    });
+    expect(chapterVerseSlice(gen, 2)).toEqual({ verseStart: 1, verseEnd: 3 });
+
+    const matt = parseChapterRange("Matthew 5:1–7:29")!;
+    expect(chapterRangeTitle(matt)).toBe("Matthew 5:1-7:29");
+    expect(expandChapterRange(matt)).toEqual([
+      "Matthew 5",
+      "Matthew 6",
+      "Matthew 7",
+    ]);
+    expect(chapterVerseSlice(matt, 5)).toEqual({
+      verseStart: 1,
+      verseEnd: Number.POSITIVE_INFINITY,
+    });
+    expect(chapterVerseSlice(matt, 6)).toEqual({});
+    expect(chapterVerseSlice(matt, 7)).toEqual({ verseStart: 1, verseEnd: 29 });
+
+    expect(parseChapterRange("1 John 2:28—3:3")).toMatchObject({
+      book: "1 John",
+      chapterStart: 2,
+      chapterEnd: 3,
+      verseStart: 28,
+      verseEnd: 3,
+    });
+    expect(parseChapterRange("Genesis 2:3-1:26")).toBeNull();
+    expect(parseChapterRange("Romans 8:1-8:4")).toBeNull();
+    expect(parseReference("Genesis 1:26-2:3")).toBeNull();
+    expect(parseReference("Romans 8:1-8:4")).toMatchObject({
+      book: "Romans",
+      chapter: 8,
+      verseStart: 1,
+      verseEnd: 4,
+    });
+
+    expect(bookFromCanonical("Genesis 1:26-2:3")).toBe("Genesis");
+    expect(isPoetryBook("Job 38:1-39:4")).toBe(true);
+
+    const ch1 = "[25] Verse 25. [26] Let us make man. [27] So God created.";
+    expect(extractVerseRange(ch1, 26, Number.POSITIVE_INFINITY)).toBe(
+      "[26] Let us make man. [27] So God created.",
+    );
   });
 
   it("keeps verse cites out of parseChapterRange", () => {

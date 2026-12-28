@@ -26,6 +26,7 @@ import {
 } from "./util/multi-ref";
 import {
   chapterRangeTitle,
+  chapterVerseSlice,
   combineChapterRangeBodies,
   expandChapterRange,
   extractVerseRange,
@@ -282,9 +283,18 @@ async function prepareChapterRangeSlide(
   }
 
   const parts: PreparedSlide[] = [];
-  for (const chapterRef of expandChapterRange(range)) {
+  const chapterRefs = expandChapterRange(range);
+  for (let i = 0; i < chapterRefs.length; i++) {
+    const chapterRef = chapterRefs[i]!;
+    const chapterNum = range.chapterStart + i;
     parts.push(
-      await prepareSingleChapterSlide(app, settings, memory, chapterRef),
+      await prepareSingleChapterSlide(
+        app,
+        settings,
+        memory,
+        chapterRef,
+        chapterVerseSlice(range, chapterNum),
+      ),
     );
   }
   if (parts.length === 0) {
@@ -332,6 +342,7 @@ async function prepareSingleChapterSlide(
   settings: ScriptureInsertSettings,
   memory: PassageMemoryCache,
   reference: string,
+  verseSlice?: { verseStart?: number; verseEnd?: number },
 ): Promise<PreparedSlide> {
   const query = reference.trim();
   if (!query) throw new Error("Reference is empty.");
@@ -407,16 +418,18 @@ async function prepareSingleChapterSlide(
 
   const parsed = withCanonicalBook(parsedIn, chapter.canonical);
   const title = slideTitle(parsed, chapter.canonical);
+  const sliceStart = verseSlice?.verseStart ?? parsed.verseStart;
+  const sliceEnd = verseSlice?.verseEnd ?? parsed.verseEnd;
   const slidePassage = extractVerseRange(
     stripFootnotesForPdf(stripMarkdownArtifacts(chapter.passage)),
-    parsed.verseStart,
-    parsed.verseEnd,
+    sliceStart,
+    sliceEnd,
   );
   const slideShaped = chapter.shapedLines?.length
     ? extractShapedVerseRange(
         chapter.shapedLines,
-        parsed.verseStart,
-        parsed.verseEnd,
+        sliceStart,
+        sliceEnd,
       )
     : undefined;
   const slide: EsvPassage = {
