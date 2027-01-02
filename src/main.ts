@@ -104,6 +104,12 @@ export default class ObsidianVersesPlugin extends Plugin {
     new ReferenceModal(
       this.app,
       (result) => {
+        this.settings.lastReadingPlan = result.plan;
+        if (result.plan !== "none" && result.plan !== "navigators") {
+          this.settings.lastF260Week = result.f260Week;
+          this.settings.lastF260Reading = result.f260Reading;
+        }
+        void this.saveSettings();
         void this.runInsert(result.reference, {
           regeneratePdf: result.mode === "regenerate",
           slideStyle: { columns: result.columns },
@@ -116,6 +122,9 @@ export default class ObsidianVersesPlugin extends Plugin {
         columns: this.settings.slideStyle.columns,
         batchMode: this.settings.batchSlideMode,
         recentReferences: this.settings.recentReferences,
+        lastReadingPlan: this.settings.lastReadingPlan,
+        lastF260Week: this.settings.lastF260Week,
+        lastF260Reading: this.settings.lastF260Reading,
       },
     ).open();
   }

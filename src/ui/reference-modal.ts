@@ -4,6 +4,16 @@ import {
   type SlideColumns,
 } from "../pdf/style";
 import {
+  isF260Plan,
+  lookupPlanDay,
+  NAVIGATORS_MONTHS,
+  navigatorsDefaultForDate,
+  normalizeReadingPlanId,
+  PLAN_ATTRIBUTIONS,
+  READING_PLAN_OPTIONS,
+  type ReadingPlanId,
+} from "../plans";
+import {
   normalizeBatchSlideMode,
   normalizePlanDay,
   type BatchSlideMode,
@@ -23,22 +33,39 @@ export interface ReferenceModalResult {
    * `{pdfFolder}/{planDaySubfolder}/{day}.pdf`. Null = citation naming.
    */
   day: string | null;
+  plan: ReadingPlanId;
+  f260Week: number;
+  f260Reading: number;
 }
 
 export interface ReferenceModalDefaults {
   columns: SlideColumns;
   batchMode: BatchSlideMode;
   recentReferences?: string[];
+  lastReadingPlan?: ReadingPlanId;
+  lastF260Week?: number;
+  lastF260Reading?: number;
+  now?: Date;
 }
 
 export class ReferenceModal extends Modal {
   private value = "";
   private submitted = false;
   private inputEl: HTMLInputElement | null = null;
+  private dayInputEl: HTMLInputElement | null = null;
   private columns: SlideColumns;
   private batchMode: BatchSlideMode;
   private dayText = "";
   private readonly recentReferences: string[];
+  private plan: ReadingPlanId;
+  private navMonth: string;
+  private navReading = "";
+  private f260Week = "";
+  private f260Reading = "";
+  private lastF260Week: number;
+  private lastF260Reading: number;
+  private readonly now: Date;
+  private planHintEl: HTMLElement | null = null;
 
   constructor(
     app: App,
@@ -55,13 +82,53 @@ export class ReferenceModal extends Modal {
     this.columns = normalizeColumns(defaults.columns);
     this.batchMode = normalizeBatchSlideMode(defaults.batchMode);
     this.recentReferences = defaults.recentReferences ?? [];
+    this.plan = normalizeReadingPlanId(defaults.lastReadingPlan);
+    this.lastF260Week = defaults.lastF260Week ?? 1;
+    this.lastF260Reading = defaults.lastF260Reading ?? 1;
+    this.now = defaults.now ?? new Date();
+    const navDefault = navigatorsDefaultForDate(this.now);
+    this.navMonth = navDefault.month;
+    // Show today's reading as the default choice, but do not fill refs until picked.
+    this.navReading = "";
+    this.f260Week = "";
+    this.f260Reading = "";
   }
 
   onOpen(): void {
+    this.render();
+  }
+
+  private render(): void {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("vs-ref-modal");
     contentEl.createEl("h2", { text: "Verse Slides" });
+
+    new Setting(contentEl)
+      .setName("Plan")
+      .setDesc(
+        "None keeps the reference blank for paste or sermon refs. Pick a day after choosing a plan.",
+      )
+      .addDropdown((d) => {
+        for (const opt of READING_PLAN_OPTIONS) {
+          d.addOption(opt.id, opt.label);
+        }
+        d.setValue(this.plan).onChange((v) => {
+          this.plan = normalizeReadingPlanId(v);
+          this.render();
+        });
+      });
+
+    if (this.plan === "navigators") {
+      this.renderNavigatorsDay(contentEl);
+    } else if (isF260Plan(this.plan)) {
+      this.renderF260Day(contentEl);
+    }
+
+    this.planHintEl = contentEl.createEl("p", {
+      cls: "vs-hint vs-plan-hint",
+      text: this.planHint(),
+    });
 
     new Setting(contentEl)
       .setName("Reference")
@@ -144,6 +211,7 @@ export class ReferenceModal extends Modal {
         "Freeform day label (002, 234, 01-01, 10-15). When filled, the PDF filename is that day under Settings “Subfolder for plan days” (e.g. …/HEAR/002.pdf). Blank = citation name in the PDF folder (plan subfolder ignored).",
       )
       .addText((text) => {
+        this.dayInputEl = text.inputEl;
         text
           .setPlaceholder("e.g. 002 or 01-01")
           .setValue(this.dayText)
@@ -186,6 +254,95 @@ export class ReferenceModal extends Modal {
           .setCta()
           .onClick(() => this.submit("insert")),
       );
+  }
+
+  private renderNavigatorsDay(contentEl: HTMLElement): void {
+    const today = navigatorsDefaultForDate(this.now);
+    new Setting(contentEl)
+      .setName("Day")
+      .setDesc(
+        today.freeDay
+          ? "Today is a free day (26–31). Pick a missed reading to catch up."
+          : `Today is ${today.month} reading ${today.reading}. Pick a day to fill the reference.`,
+      )
+      .addDropdown((d) => {
+        for (const month of NAVIGATORS_MONTHS) d.addOption(month, month);
+        d.setValue(this.navMonth).onChange((v) => {
+          this.navMonth = v;
+          this.applyPickedDay();
+        });
+      })
+      .addDropdown((d) => {
+        d.addOption("", "Pick a reading");
+        for (let n = 1; n <= 25; n++) {
+          const label =
+            !today.freeDay &&
+            this.navMonth === today.month &&
+            n === today.reading
+              ? `${n} (today)`
+              : String(n);
+          d.addOption(String(n), label);
+        }
+        d.setValue(this.navReading).onChange((v) => {
+          this.navReading = v;
+          this.applyPickedDay();
+        });
+      });
+  }
+
+  private renderF260Day(contentEl: HTMLElement): void {
+    new Setting(contentEl)
+      .setName("Day")
+      .setDesc(
+        `Week and reading. Last picked: ${this.lastF260Week}-${this.lastF260Reading}. F260 sheets are not dated, so today is not guessed.`,
+      )
+      .addDropdown((d) => {
+        d.addOption("", "Pick a week");
+        for (let w = 1; w <= 52; w++) d.addOption(String(w), `Week ${w}`);
+        d.setValue(this.f260Week).onChange((v) => {
+          this.f260Week = v;
+          this.applyPickedDay();
+        });
+      })
+      .addDropdown((d) => {
+        d.addOption("", "Pick a reading");
+        for (let n = 1; n <= 5; n++) d.addOption(String(n), `Reading ${n}`);
+        d.setValue(this.f260Reading).onChange((v) => {
+          this.f260Reading = v;
+          this.applyPickedDay();
+        });
+      });
+  }
+
+  private planHint(): string {
+    if (this.plan === "none") {
+      return "Paste a reference, or choose a plan and pick a day.";
+    }
+    const attr = PLAN_ATTRIBUTIONS[this.plan];
+    return `${attr} Weekly memory verses are not added to the day.`;
+  }
+
+  private applyPickedDay(): void {
+    const resolved =
+      this.plan === "navigators"
+        ? lookupPlanDay(this.plan, {
+            month: this.navMonth,
+            reading: this.navReading ? Number(this.navReading) : undefined,
+          })
+        : lookupPlanDay(this.plan, {
+            week: this.f260Week ? Number(this.f260Week) : undefined,
+            reading: this.f260Reading ? Number(this.f260Reading) : undefined,
+          });
+    if (!resolved) return;
+    this.value = resolved.reference;
+    this.dayText = resolved.dayId;
+    if (this.inputEl) this.inputEl.value = this.value;
+    if (this.dayInputEl) this.dayInputEl.value = this.dayText;
+    if (this.planHintEl) {
+      this.planHintEl.setText(
+        `${resolved.reference}  ·  Plan day ${resolved.dayId}`,
+      );
+    }
   }
 
   private confirmRegenerate(): void {
@@ -241,11 +398,18 @@ export class ReferenceModal extends Modal {
       columns: this.columns,
       batchMode: this.batchMode,
       day: normalizePlanDay(this.dayText),
+      plan: this.plan,
+      f260Week: this.f260Week ? Number(this.f260Week) : this.lastF260Week,
+      f260Reading: this.f260Reading
+        ? Number(this.f260Reading)
+        : this.lastF260Reading,
     });
   }
 
   onClose(): void {
     this.contentEl.empty();
     this.inputEl = null;
+    this.dayInputEl = null;
+    this.planHintEl = null;
   }
 }

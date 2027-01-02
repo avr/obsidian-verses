@@ -2,7 +2,7 @@
 
 Obsidian companion for Aaron’s FineNotes sermon-capture path ([avr/obsidian-verses](https://github.com/avr/obsidian-verses)):
 
-**Insert scripture** (⌘⇧V / Ctrl+Shift+V, ribbon, or Command Palette) → type a reference (or a **comma/semicolon list**) → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write **LATB PDF** slide(s) → FineNotes **Insert PDF / drop**. Multi-ref: **Separate** (one PDF per ref) or **All together** (one combined PDF). Optional dialog **Plan day** (freeform: `002`, `01-01`, …) → `{pdfFolder}/{Subfolder for plan days}/{day}.pdf`; blank Plan day keeps default citation naming in the PDF folder.
+**Insert scripture** (⌘⇧V / Ctrl+Shift+V, ribbon, or Command Palette) → type a reference (or a **comma/semicolon list**) → fetch **ESV** (default: **whole chapter**) → cache **Local Bible Ref** chapter Markdown under `Bibles/ESV` → write **LATB PDF** slide(s) → FineNotes **Insert PDF / drop**. Multi-ref: **Separate** (one PDF per ref) or **All together** (one combined PDF). Optional dialog **Plan** (None, Navigators, F260 Foundations / NT / OT / OT+NT) and **Day** fill the reference list and **Plan day** after a day is picked. Plan day (freeform: `002`, `01-01`, `12-3`, …) → `{pdfFolder}/{Subfolder for plan days}/{day}.pdf`; blank Plan day keeps default citation naming in the PDF folder.
 
 Plugin **id** (BRAT / install folder): `obsidian-verses`. User-facing name: **Verse Slides**.
 
@@ -19,7 +19,7 @@ Install folder (Obsidian): `.obsidian/plugins/obsidian-verses/` (matches plugin 
 
 ## How a request works
 
-1. Parse `John 3:16` / `Romans 8:1-4` / `romans 8 1 4` / `gal 2 20` / `Psalm 23` / `Nahum 1-3` (same-book chapter range; hyphen / en / em dash), or a list `Nahum 1-3, Psalm 1, Matthew 1:1-17` (comma/semicolon separators only — `-` is never a list split; spaces OK instead of `:`/`-` for verses; aliases expand for cache lookup).
+1. Parse `John 3:16` / `Romans 8:1-4` / `romans 8 1 4` / `gal 2 20` / `Psalm 23` / `Nahum 1-3` (same-book chapter range; hyphen / en / em dash), or a list `Nahum 1-3, Psalm 1, Matthew 1:1-17` (comma/semicolon separators only — `-` is never a list split; spaces OK instead of `:`/`-` for verses; aliases expand for cache lookup). The dialog starts blank for paste and sermons. **Plan** remembers the last choice; **Day** fills the reference and Plan day only after a reading is picked. Navigators uses month + reading 1–25 (today on the 1st–25th). F260 uses week 1–52 and reading 1–5 and does not guess today. F260 OT+NT uses the same week and reading: OT citations, then the NT chapter. Plan day is the Navigators reading number (`17`) or F260 `week-reading` (`12-3`).
 2. Resolve chapter text, in order: **memory** → existing **`Bibles/ESV/…/Book n.md`** → **ESV API** (`q=Book n` when “Fetch full chapter” is on). Chapter ranges fetch each chapter, then flow into one slide body.
 3. Re-derive **book folder + PDF title** from ESV **`canonical`** (so `gal` never becomes a folder). Chapter ranges keep one title (`Nahum 1-3`).
 4. Extract the cited verse range for the PDF (whole chapter if you typed `Psalm 23`; whole span if you typed `Nahum 1-3`).

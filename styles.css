@@ -10,6 +10,10 @@
   font-size: 0.85em;
 }
 
+.vs-ref-modal .vs-plan-hint {
+  margin-top: 0.25em;
+}
+
 .vs-ref-chips {
   display: flex;
   flex-wrap: wrap;
