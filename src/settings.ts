@@ -7,6 +7,12 @@ import {
   normalizeBatchSlideMode,
   type BatchSlideMode,
 } from "./util/multi-ref";
+import {
+  clampF260Reading,
+  clampF260Week,
+  normalizeReadingPlanId,
+  type ReadingPlanId,
+} from "./plans";
 
 export const DEFAULT_SECRET_ID = "esv-api-key";
 
@@ -59,6 +65,12 @@ export interface ScriptureInsertSettings {
   slideStyle: SlideStyle;
   /** Most recently inserted references (newest first, shown as quick chips). */
   recentReferences: string[];
+  /** Last Insert-dialog plan. Remembered, but refs fill only after a day is picked. */
+  lastReadingPlan: ReadingPlanId;
+  /** Last F260 week the user picked (1–52). Not used to guess today. */
+  lastF260Week: number;
+  /** Last F260 reading the user picked (1–5). */
+  lastF260Reading: number;
 }
 
 export const MAX_RECENT_REFERENCES = 8;
@@ -77,6 +89,9 @@ export const DEFAULT_SETTINGS: ScriptureInsertSettings = {
   poetryFidelity: false,
   slideStyle: { ...DEFAULT_SLIDE_STYLE },
   recentReferences: [],
+  lastReadingPlan: "none",
+  lastF260Week: 1,
+  lastF260Reading: 1,
 };
 
 /** Add a reference to the front of recent history (case-insensitive dedup). */
@@ -144,6 +159,9 @@ export function normalizeSettings(
     poetryFidelity: merged.poetryFidelity,
     slideStyle: merged.slideStyle,
     recentReferences,
+    lastReadingPlan: normalizeReadingPlanId(raw.lastReadingPlan),
+    lastF260Week: clampF260Week(raw.lastF260Week ?? 1),
+    lastF260Reading: clampF260Reading(raw.lastF260Reading ?? 1),
   };
   return cleaned;
 }

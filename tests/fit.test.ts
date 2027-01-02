@@ -212,6 +212,9 @@ describe("slide style defaults", () => {
     expect(s.slideStyle.backgroundColor).toBe("#f7f4ef");
     expect(s.slideStyle.textColor).toBe("#1a1a1a");
     expect(s.recentReferences).toEqual([]);
+    expect(s.lastReadingPlan).toBe("none");
+    expect(s.lastF260Week).toBe(1);
+    expect(s.lastF260Reading).toBe(1);
     expect(DEFAULT_SETTINGS.slideStyle.autoFit).toBe(true);
     expect(DEFAULT_SETTINGS.slideStyle.columns).toBe(1);
     expect(DEFAULT_SETTINGS.slideStyle.orientation).toBe("landscape");
